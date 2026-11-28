@@ -20,6 +20,9 @@ import {
   LogOut,
   Menu,
   X,
+  Brain,
+  Layers,
+  Flag,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { addToInbox, createTask, createNote } from "../api/client";
@@ -39,6 +42,9 @@ const NAV_ITEMS = [
   { to: "/progression", label: "Progression", icon: TrendingUp },
   { to: "/analytics", label: "Statistiques", icon: BarChart3 },
   { to: "/inbox", label: "Inbox", icon: InboxIcon },
+  { to: "/competences", label: "Compétences", icon: Brain },
+  { to: "/revisions", label: "Révisions", icon: Layers },
+  { to: "/quetes", label: "Quêtes", icon: Flag },
   { to: "/assistant", label: "Assistant", icon: Sparkles },
   { to: "/parametres", label: "Paramètres", icon: Settings },
 ];

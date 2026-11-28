@@ -117,6 +117,7 @@ export const tasks = sqliteTable("tasks", {
   studyDocumentId: integer("study_document_id"),
   goalId: integer("goal_id"),
   missionId: integer("mission_id"),
+  skillId: integer("skill_id"),
   tags: text("tags"), // CSV simple pour MVP1
   completedAt: text("completed_at"),
   createdAt: text("created_at").notNull(),
@@ -149,6 +150,7 @@ export const xpEvents = sqliteTable("xp_events", {
   sourceType: text("source_type").notNull(), // Task|Habit|Mission
   sourceId: integer("source_id"),
   category: text("category").notNull().default("Général"), // pour le niveau par domaine
+  skillId: integer("skill_id"),
   amount: integer("amount").notNull(),
   reason: text("reason"),
   createdAt: text("created_at").notNull(),
@@ -312,4 +314,71 @@ export const notes = sqliteTable("notes", {
   favorite: integer("favorite", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+});
+
+// ---------- MVP6 : RÉGLAGES ----------
+export const appSettings = sqliteTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+// ---------- MVP6 : COMPÉTENCES ----------
+export const skills = sqliteTable("skills", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  category: text("category").notNull().default("Général"),
+  description: text("description"),
+  color: text("color").notNull().default("#6366f1"),
+  targetMinutes: integer("target_minutes"),
+  status: text("status").notNull().default("Active"), // Active|Archived
+  createdAt: text("created_at").notNull(),
+});
+
+export const skillLogs = sqliteTable("skill_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  skillId: integer("skill_id").notNull().references(() => skills.id),
+  date: text("date").notNull(),
+  minutes: integer("minutes").notNull(),
+  note: text("note"),
+  taskId: integer("task_id"),
+  xpAwarded: integer("xp_awarded").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+});
+
+// ---------- MVP6 : RÉVISIONS (flashcards) ----------
+export const flashcards = sqliteTable("flashcards", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deck: text("deck").notNull(),
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+  subjectId: integer("subject_id").references(() => subjects.id),
+  studyDocumentId: integer("study_document_id"),
+  tags: text("tags"),
+  ease: real("ease").notNull().default(2.5),
+  intervalDays: integer("interval_days").notNull().default(0),
+  dueDate: text("due_date").notNull(),
+  reviews: integer("reviews").notNull().default(0),
+  lapses: integer("lapses").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const flashcardReviews = sqliteTable("flashcard_reviews", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  cardId: integer("card_id").notNull().references(() => flashcards.id),
+  grade: text("grade").notNull(), // Again|Hard|Good|Easy
+  reviewedAt: text("reviewed_at").notNull(),
+  intervalDays: integer("interval_days").notNull(),
+  ease: real("ease").notNull(),
+});
+
+// ---------- MVP6 : QUÊTES ----------
+export const questClaims = sqliteTable("quest_claims", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  questCode: text("quest_code").notNull(),
+  periodKey: text("period_key").notNull(),
+  periodType: text("period_type").notNull(),
+  claimedAt: text("claimed_at").notNull(),
+  xpAwarded: integer("xp_awarded").notNull(),
 });

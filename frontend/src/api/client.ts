@@ -333,6 +333,9 @@ export interface AnalyticsData {
   booksDone: number;
   xpByCategory: Array<{ category: string; xp: number }>;
   estimateVsActual: { estimated: number; actual: number };
+  reviewsDone?: number;
+  questsClaimed?: number;
+  practiceMinutes?: number;
 }
 export const getInbox = () => api.get<InboxItem[]>("/hub/inbox").then((r) => r.data);
 export const addToInbox = (content: string) => api.post<InboxItem>("/hub/inbox", { content }).then((r) => r.data);
@@ -504,3 +507,278 @@ export const occurrenceAction = (
       ...extra,
     })
     .then((r) => r.data);
+
+// ============================================================================
+// MVP6 : compétences, révisions, quêtes, assistant local, what-if, mode de charge
+// ============================================================================
+
+// ---------- Compétences ----------
+export interface Skill {
+  id: number;
+  name: string;
+  category: string;
+  description: string | null;
+  color: string;
+  target_minutes: number | null;
+  status: "Active" | "Archived";
+  created_at: string;
+  xp: number;
+  level: number;
+  xpIntoLevel: number;
+  xpForNextLevel: number;
+  practiceMinutes: number;
+  practiceSessions: number;
+  linkedTasksTotal: number;
+  linkedTasksCompleted: number;
+  totalMinutes: number;
+  targetProgress: number | null;
+}
+export interface SkillLog {
+  id: number;
+  skill_id: number;
+  date: string;
+  minutes: number;
+  note: string | null;
+  xp_awarded: number;
+  created_at: string;
+}
+export const getSkills = (all = false) => api.get<Skill[]>("/skills", { params: all ? { all: 1 } : undefined }).then((r) => r.data);
+export const createSkill = (payload: {
+  name: string;
+  category?: string;
+  description?: string | null;
+  color?: string;
+  targetMinutes?: number | null;
+}) => api.post<Skill>("/skills", payload).then((r) => r.data);
+export const updateSkill = (id: number, payload: Partial<{ name: string; category: string; description: string | null; color: string; targetMinutes: number | null }>) =>
+  api.put<Skill>(`/skills/${id}`, payload).then((r) => r.data);
+export const archiveSkill = (id: number) => api.delete(`/skills/${id}`);
+export const logSkillPractice = (id: number, payload: { date?: string; minutes: number; note?: string | null }) =>
+  api
+    .post<{ log: SkillLog; skill: Skill; xpAwarded: number; newlyUnlocked: Array<{ code: string; title: string; icon: string }> }>(
+      `/skills/${id}/log`,
+      payload
+    )
+    .then((r) => r.data);
+
+// ---------- Révisions (flashcards) ----------
+export type ReviewGrade = "Again" | "Hard" | "Good" | "Easy";
+export interface Flashcard {
+  id: number;
+  deck: string;
+  question: string;
+  answer: string;
+  subject_id: number | null;
+  subject_name: string | null;
+  tags: string | null;
+  ease: number;
+  interval_days: number;
+  due_date: string;
+  reviews: number;
+  lapses: number;
+  created_at: string;
+  updated_at: string;
+  due?: boolean;
+}
+export interface FlashcardStats {
+  total: number;
+  dueToday: number;
+  reviewsToday: number;
+  decks: Array<{ deck: string; total: number; due: number }>;
+  nextDue: string | null;
+}
+export const getFlashcards = (params?: { deck?: string; due?: boolean; subjectId?: number; search?: string }) =>
+  api
+    .get<Flashcard[]>("/flashcards", {
+      params: {
+        ...(params?.deck ? { deck: params.deck } : {}),
+        ...(params?.due ? { due: 1 } : {}),
+        ...(params?.subjectId ? { subjectId: params.subjectId } : {}),
+        ...(params?.search ? { search: params.search } : {}),
+      },
+    })
+    .then((r) => r.data);
+export const getFlashcardStats = () => api.get<FlashcardStats>("/flashcards/stats").then((r) => r.data);
+export const createFlashcard = (payload: {
+  deck: string;
+  question: string;
+  answer: string;
+  subjectId?: number | null;
+  studyDocumentId?: number | null;
+  tags?: string | null;
+}) => api.post<Flashcard>("/flashcards", payload).then((r) => r.data);
+export const updateFlashcard = (id: number, payload: Partial<{ deck: string; question: string; answer: string; tags: string | null }>) =>
+  api.put<Flashcard>(`/flashcards/${id}`, payload).then((r) => r.data);
+export const deleteFlashcard = (id: number) => api.delete(`/flashcards/${id}`);
+export const reviewFlashcard = (id: number, grade: ReviewGrade) =>
+  api
+    .post<{
+      card: Flashcard;
+      xpAwarded: number;
+      newlyUnlocked: Array<{ code: string; title: string; icon: string }>;
+      stats: { dueToday: number };
+    }>(`/flashcards/${id}/review`, { grade })
+    .then((r) => r.data);
+
+// ---------- Quêtes ----------
+export interface Quest {
+  code: string;
+  title: string;
+  description: string;
+  period: "daily" | "weekly";
+  metric: string;
+  target: number;
+  xp: number;
+  icon: string;
+  periodKey: string;
+  periodFrom: string;
+  periodTo: string;
+  value: number;
+  detail: string;
+  percent: number;
+  claimable: boolean;
+  claimed: boolean;
+  claimedAt: string | null;
+  xpAwarded: number | null;
+  targetLabel: string;
+}
+export interface QuestBoard {
+  daily: Quest[];
+  weekly: Quest[];
+  claimable: number;
+  claimed: number;
+  totalXpAvailable: number;
+}
+export const getQuests = () => api.get<QuestBoard>("/quests").then((r) => r.data);
+export const claimQuest = (code: string) =>
+  api
+    .post<{ claimed: boolean; xpAwarded: number; totalXp: number; newlyUnlocked: Array<{ code: string; title: string; icon: string }> }>(
+      `/quests/${code}/claim`
+    )
+    .then((r) => r.data);
+
+// ---------- Assistant local ----------
+export interface AssistantBlock {
+  id: string;
+  kind: string;
+  label: string;
+  startTime: string;
+  endTime: string;
+  locked: boolean;
+}
+export interface AssistantTaskDraft {
+  title: string;
+  date: string | null;
+  startTime: string | null;
+  estimatedMinutes: number;
+  priority: "Critical" | "High" | "Medium" | "Low" | "Optional";
+  difficulty: "Easy" | "Medium" | "Hard" | "VeryHard";
+  category: string;
+  taskType: "Fixed" | "Flexible" | "Urgent";
+  description: string | null;
+  understood: string[];
+}
+export interface AssistantBriefing {
+  date: string;
+  dayLabel: string;
+  workload: { mode: "normal" | "busy" | "holiday"; label: string; dayStart: string; dayEnd: string; dailyFocusLimitMinutes: number };
+  next: AssistantBlock | null;
+  nextCourse: AssistantBlock | null;
+  freeSlots: Array<{ start: string; end: string; durationMinutes: number }>;
+  freeMinutes: number;
+  tasksToday: number;
+  overdue: number;
+  dueCards: number;
+  quests: { claimable: number; daily: Quest[]; weekly: Quest[] };
+  nextExam: { id: number; title: string; subject_name: string | null; exam_date: string; daysLeft: number } | null;
+  activeGoals: number;
+  activeMissions: number;
+  topTasks: Array<{ id: number; title: string; date: string | null; start_time: string | null; estimated_minutes: number; priority: string }>;
+  suggestions?: string[];
+}
+export interface AssistantAnswer {
+  intent: string;
+  reply: string;
+  data: Record<string, unknown> | null;
+  draft: AssistantTaskDraft | null;
+  suggestions: string[];
+}
+export const getAssistantBriefing = () => api.get<AssistantBriefing>("/assistant/briefing").then((r) => r.data);
+export const assistantChat = (message: string) =>
+  api.post<AssistantAnswer>("/assistant/chat", { message }).then((r) => r.data);
+export const parseTaskText = (text: string) =>
+  api.post<AssistantTaskDraft>("/assistant/parse-task", { text }).then((r) => r.data);
+export const confirmAssistantTask = (draft: AssistantTaskDraft) =>
+  api.post<{ task: Task; note: string }>("/assistant/confirm-task", draft).then((r) => r.data);
+
+// ---------- Simulation what-if ----------
+export interface WhatIfDay {
+  date: string;
+  currentFreeMinutes: number;
+  simulatedFreeMinutes: number;
+  lostMinutes: number;
+  lostToExtra: number;
+  lostToFixedBlock: number;
+  focusLimit: number;
+  plannedFocusMinutes: number;
+  currentCapacity: number;
+  simulatedCapacity: number;
+  conflicts: Array<{ label: string; startTime: string; endTime: string }>;
+}
+export interface WhatIfResult {
+  applied: false;
+  note: string;
+  mode: "normal" | "busy" | "holiday";
+  horizonDays: number;
+  extraMinutesPerDay: number;
+  fixedBlock: { date: string; startTime: string; endTime: string; label?: string } | null;
+  days: WhatIfDay[];
+  totals: { currentFreeMinutes: number; simulatedFreeMinutes: number; lostMinutes: number };
+  tasks: {
+    totalFlexible: number;
+    currentlyPlaceable: number;
+    stillPlaceable: number;
+    newlyUnplaced: Array<{ taskId: number; title: string; estimatedMinutes: number; reason: string }>;
+    alreadyUnplaced: Array<{ taskId: number; title: string; estimatedMinutes: number; reason: string }>;
+  };
+  feasible: boolean;
+  summary: string[];
+}
+export const simulateWhatIf = (payload: {
+  horizonDays?: number;
+  extraMinutesPerDay?: number;
+  fixedBlock?: { date: string; startTime: string; endTime: string; label?: string } | null;
+}) => api.post<WhatIfResult>("/planning/what-if", payload).then((r) => r.data);
+
+// ---------- Mode de charge (réglages) ----------
+export interface WorkloadSettings {
+  mode: "normal" | "busy" | "holiday";
+  label: string;
+  dayStart: string;
+  dayEnd: string;
+  dailyFocusLimitMinutes: number;
+  today?: { date: string; freeSlots: Array<{ start: string; end: string; durationMinutes: number }>; freeMinutes: number };
+}
+export const getWorkloadSettings = () => api.get<WorkloadSettings>("/settings/workload").then((r) => r.data);
+export const updateWorkloadSettings = (payload: {
+  mode?: "normal" | "busy" | "holiday";
+  dayStart?: string;
+  dayEnd?: string;
+  dailyFocusLimitMinutes?: number;
+  applyPreset?: boolean;
+}) => api.put<WorkloadSettings>("/settings/workload", payload).then((r) => r.data);
+
+// ---------- Routine : modification (l'API existait, l'interface manquait) ----------
+export const updateRoutine = (id: number, payload: Partial<{
+  title: string;
+  description: string | null;
+  category: string;
+  priority: string;
+  difficulty: string;
+  estimatedMinutes: number;
+  startTime: string | null;
+  frequency: "Daily" | "Weekly";
+  daysOfWeek: number[];
+  startDate: string;
+  endDate: string | null;
+}>) => api.put<RoutineRule>(`/recurring/rules/${id}`, payload).then((r) => r.data);

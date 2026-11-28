@@ -384,6 +384,76 @@ export function runMigrations() {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    -- ---------- MVP6 : réglages, compétences, révisions, quêtes ----------
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS skills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Général',
+      description TEXT,
+      color TEXT NOT NULL DEFAULT '#6366f1',
+      target_minutes INTEGER,
+      status TEXT NOT NULL DEFAULT 'Active',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS skill_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      skill_id INTEGER NOT NULL REFERENCES skills(id),
+      date TEXT NOT NULL,
+      minutes INTEGER NOT NULL,
+      note TEXT,
+      task_id INTEGER,
+      xp_awarded INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS flashcards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      deck TEXT NOT NULL,
+      question TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      subject_id INTEGER REFERENCES subjects(id),
+      study_document_id INTEGER,
+      tags TEXT,
+      ease REAL NOT NULL DEFAULT 2.5,
+      interval_days INTEGER NOT NULL DEFAULT 0,
+      due_date TEXT NOT NULL,
+      reviews INTEGER NOT NULL DEFAULT 0,
+      lapses INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS flashcard_reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      card_id INTEGER NOT NULL REFERENCES flashcards(id),
+      grade TEXT NOT NULL,
+      reviewed_at TEXT NOT NULL,
+      interval_days INTEGER NOT NULL,
+      ease REAL NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS quest_claims (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quest_code TEXT NOT NULL,
+      period_key TEXT NOT NULL,
+      period_type TEXT NOT NULL,
+      claimed_at TEXT NOT NULL,
+      xp_awarded INTEGER NOT NULL,
+      UNIQUE (quest_code, period_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_skill_logs_skill_date ON skill_logs(skill_id, date);
+    CREATE INDEX IF NOT EXISTS idx_flashcards_due ON flashcards(due_date);
+    CREATE INDEX IF NOT EXISTS idx_flashcard_reviews_date ON flashcard_reviews(reviewed_at);
+    CREATE INDEX IF NOT EXISTS idx_quest_claims_period ON quest_claims(period_key);
   `);
 
   // Colonnes ajoutées après le CREATE TABLE : compatibles avec les bases déjà existantes.
@@ -409,8 +479,13 @@ export function runMigrations() {
   addColumnIfMissing("notes", "folder", "TEXT");
   addColumnIfMissing("notes", "tags", "TEXT");
 
+  // MVP6 : lien entre une tâche / un gain d'XP et une compétence suivie.
+  addColumnIfMissing("tasks", "skill_id", "INTEGER");
+  addColumnIfMissing("xp_events", "skill_id", "INTEGER");
+
   seedDefaults();
   seedAchievements();
+  seedSettings();
 }
 
 function addColumnIfMissing(table: string, column: string, type: string) {
@@ -456,6 +531,22 @@ function seedDefaults() {
       stmt.run(kind, label, day, start, end, now);
     }
   }
+}
+
+/**
+ * Réglages par défaut (MVP6). Le mode de charge pilote la fenêtre de journée
+ * et le temps de concentration proposé par le planificateur.
+ */
+function seedSettings() {
+  const defaults: Array<[string, string]> = [
+    ["workload_mode", "normal"],
+    ["workload_day_start", "07:00"],
+    ["workload_day_end", "23:00"],
+    ["workload_daily_focus_minutes", "240"],
+  ];
+  const insert = sqlite.prepare(`INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)`);
+  const now = new Date().toISOString();
+  for (const [key, value] of defaults) insert.run(key, value, now);
 }
 
 /** Catalogue de trophées (MVP2). Insertion idempotente par code unique. */

@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { API_BASE, restoreBackup, changePasswordRequest, logoutAllRequest } from "../api/client";
-import type { RestoreSummary } from "../api/client";
+import {
+  API_BASE,
+  restoreBackup,
+  changePasswordRequest,
+  logoutAllRequest,
+  getWorkloadSettings,
+  updateWorkloadSettings,
+} from "../api/client";
+import type { RestoreSummary, WorkloadSettings } from "../api/client";
 import { Card, PageHeader, Button } from "../components/ui";
-import { Download, Upload, ShieldAlert, Smartphone, KeyRound } from "lucide-react";
+import { Download, Upload, ShieldAlert, Smartphone, KeyRound, Gauge } from "lucide-react";
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -21,6 +28,44 @@ export default function Parametres() {
   const [newPw2, setNewPw2] = useState("");
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pwBusy, setPwBusy] = useState(false);
+
+  const [workload, setWorkload] = useState<WorkloadSettings | null>(null);
+  const [workloadMsg, setWorkloadMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [workloadBusy, setWorkloadBusy] = useState(false);
+  const [draft, setDraft] = useState<{ dayStart: string; dayEnd: string; dailyFocusLimitMinutes: number } | null>(null);
+
+  useEffect(() => {
+    getWorkloadSettings()
+      .then((w) => {
+        setWorkload(w);
+        setDraft({ dayStart: w.dayStart, dayEnd: w.dayEnd, dailyFocusLimitMinutes: w.dailyFocusLimitMinutes });
+      })
+      .catch(() => setWorkloadMsg({ ok: false, text: "Impossible de lire les réglages de charge." }));
+  }, []);
+
+  const saveWorkload = async (mode: WorkloadSettings["mode"], applyPreset: boolean) => {
+    setWorkloadBusy(true);
+    setWorkloadMsg(null);
+    try {
+      const updated = await updateWorkloadSettings(
+        applyPreset
+          ? { mode, applyPreset: true }
+          : {
+              mode,
+              dayStart: draft?.dayStart,
+              dayEnd: draft?.dayEnd,
+              dailyFocusLimitMinutes: draft?.dailyFocusLimitMinutes,
+            }
+      );
+      setWorkload(updated);
+      setDraft({ dayStart: updated.dayStart, dayEnd: updated.dayEnd, dailyFocusLimitMinutes: updated.dailyFocusLimitMinutes });
+      setWorkloadMsg({ ok: true, text: `Mode « ${updated.label} » appliqué. Le planning ne déplace aucun cours ni tâche existants.` });
+    } catch (err: any) {
+      setWorkloadMsg({ ok: false, text: err?.response?.data?.error ?? "Impossible d'enregistrer les réglages." });
+    } finally {
+      setWorkloadBusy(false);
+    }
+  };
 
   const changePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,6 +212,90 @@ export default function Parametres() {
                 Recharger l'application
               </Button>
             </div>
+          )}
+        </Card>
+
+        <Card className="md:col-span-2">
+          <h2 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+            <Gauge size={17} /> Mode de charge
+          </h2>
+          <p className="text-xs text-slate-400 mb-3">
+            Le mode adapte la fenêtre de journée et le temps de concentration proposé par le planificateur (créneaux libres, placements suggérés, quêtes de focus).
+            <strong className="text-slate-600"> Il ne déplace jamais un cours, un événement ni une tâche déjà planifiée</strong> : l'EDT reste prioritaire et verrouillé.
+          </p>
+
+          <div className="flex flex-wrap gap-2 mb-4">
+            {([
+              ["normal", "Semaine normale", "≈ 4 h de concentration / jour"],
+              ["busy", "Semaine chargée", "≈ 2 h de concentration / jour"],
+              ["holiday", "Vacances / pause", "≈ 1 h 30, journée plus courte"],
+            ] as const).map(([mode, label, hint]) => (
+              <button
+                key={mode}
+                type="button"
+                disabled={workloadBusy}
+                onClick={() => saveWorkload(mode, true)}
+                className={`text-left px-4 py-3 rounded-xl border transition-colors ${
+                  workload?.mode === mode
+                    ? "border-brand-500 bg-brand-50 text-brand-800"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <span className="block text-sm font-medium">{label}</span>
+                <span className="block text-[11px] text-slate-400">{hint}</span>
+              </button>
+            ))}
+          </div>
+
+          {draft && (
+            <div className="grid sm:grid-cols-3 gap-3 items-end">
+              <label className="text-xs text-slate-500">
+                Début de journée
+                <input
+                  type="time"
+                  className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+                  value={draft.dayStart}
+                  onChange={(e) => setDraft({ ...draft, dayStart: e.target.value })}
+                />
+              </label>
+              <label className="text-xs text-slate-500">
+                Fin de journée
+                <input
+                  type="time"
+                  className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+                  value={draft.dayEnd}
+                  onChange={(e) => setDraft({ ...draft, dayEnd: e.target.value })}
+                />
+              </label>
+              <label className="text-xs text-slate-500">
+                Concentration max / jour (min)
+                <input
+                  type="number"
+                  min={0}
+                  max={720}
+                  step={15}
+                  className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+                  value={draft.dailyFocusLimitMinutes}
+                  onChange={(e) => setDraft({ ...draft, dailyFocusLimitMinutes: Number(e.target.value) })}
+                />
+              </label>
+              <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-400">
+                  {workload?.today
+                    ? `Aujourd'hui : ${Math.floor(workload.today.freeMinutes / 60)} h ${workload.today.freeMinutes % 60} min libres dans cette fenêtre.`
+                    : "Les créneaux sont recalculés à la demande."}
+                </p>
+                <Button variant="secondary" disabled={workloadBusy} onClick={() => saveWorkload(workload?.mode ?? "normal", false)}>
+                  Enregistrer la fenêtre personnalisée
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {workloadMsg && (
+            <p role="status" className={`text-sm mt-2 ${workloadMsg.ok ? "text-emerald-700" : "text-red-600"}`}>
+              {workloadMsg.text}
+            </p>
           )}
         </Card>
 

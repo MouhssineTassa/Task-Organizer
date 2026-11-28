@@ -41,13 +41,22 @@ export function divisionFromLevel(level: number): string {
   return current;
 }
 
-export function awardXp(sourceType: "Task" | "Habit" | "Mission", sourceId: number | null, category: string, amount: number, reason: string) {
+export type XpSourceType = "Task" | "Habit" | "Mission" | "Skill" | "Flashcard" | "Quest" | "Sport" | "Project";
+
+export function awardXp(
+  sourceType: XpSourceType,
+  sourceId: number | null,
+  category: string,
+  amount: number,
+  reason: string,
+  skillId: number | null = null
+) {
   const now = new Date().toISOString();
   sqlite
     .prepare(
-      `INSERT INTO xp_events (source_type, source_id, category, amount, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO xp_events (source_type, source_id, category, amount, reason, skill_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(sourceType, sourceId, category || "Général", amount, reason, now);
+    .run(sourceType, sourceId, category || "Général", amount, reason, skillId, now);
 }
 
 export function getTotalXp(): number {

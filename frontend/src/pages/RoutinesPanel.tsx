@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  getRoutines, createRoutine, deleteRoutine, getOccurrences, getHiddenOccurrences, occurrenceAction,
+  getRoutines, createRoutine, updateRoutine, deleteRoutine, getOccurrences, getHiddenOccurrences, occurrenceAction,
 } from "../api/client";
 import type { Occurrence, RoutineRule, HiddenOccurrence } from "../api/client";
 import { Card, Badge, Button } from "../components/ui";
 import { addDays, localDateString } from "../lib/date";
-import { Plus, Trash2, Check, SkipForward, CalendarClock, Undo2, ChevronLeft, ChevronRight, Repeat } from "lucide-react";
+import { Plus, Trash2, Check, SkipForward, CalendarClock, Undo2, ChevronLeft, ChevronRight, Repeat, Pencil } from "lucide-react";
 
 const DAY_LABELS = ["L", "M", "M", "J", "V", "S", "D"];
 const DAY_FULL = ["", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -32,6 +32,7 @@ export default function RoutinesPanel() {
   const [moveTime, setMoveTime] = useState("");
 
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [title, setTitle] = useState("");
   const [frequency, setFrequency] = useState<"Daily" | "Weekly">("Weekly");
   const [days, setDays] = useState<number[]>([3]);
@@ -78,28 +79,63 @@ export default function RoutinesPanel() {
     loadRules();
   };
 
+  const resetForm = () => {
+    setEditingId(null);
+    setTitle("");
+    setFrequency("Weekly");
+    setDays([3]);
+    setTime("");
+    setMinutes(30);
+    setDifficulty("Medium");
+    setCategory("Général");
+    setStartDate(localDateString());
+    setEndDate("");
+    setFormError(null);
+    setShowForm(false);
+  };
+
+  const startEdit = (r: RoutineRule) => {
+    setEditingId(r.id);
+    setTitle(r.title);
+    setFrequency(r.frequency);
+    setDays(r.daysList);
+    setTime(r.start_time ?? "");
+    setMinutes(r.estimated_minutes);
+    setDifficulty(r.difficulty);
+    setCategory(r.category);
+    setStartDate(r.start_date);
+    setEndDate(r.end_date ?? "");
+    setFormError(null);
+    setShowForm(true);
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     if (frequency === "Weekly" && days.length === 0) return setFormError("Choisis au moins un jour.");
+    const payload = {
+      title,
+      category,
+      difficulty,
+      estimatedMinutes: minutes,
+      startTime: time || null,
+      frequency,
+      daysOfWeek: frequency === "Weekly" ? days : undefined,
+      startDate,
+      endDate: endDate || null,
+    };
     try {
-      await createRoutine({
-        title,
-        category,
-        difficulty,
-        estimatedMinutes: minutes,
-        startTime: time || null,
-        frequency,
-        daysOfWeek: frequency === "Weekly" ? days : undefined,
-        startDate,
-        endDate: endDate || null,
-      });
-      setTitle("");
-      setShowForm(false);
+      if (editingId !== null) {
+        await updateRoutine(editingId, payload);
+        say("Routine modifiée. Les occurrences déjà terminées ou reportées ne sont pas réécrites.");
+      } else {
+        await createRoutine(payload);
+      }
+      resetForm();
       loadRules();
       loadWeek();
     } catch (err: any) {
-      setFormError(err?.response?.data?.error ?? "Impossible de créer la routine.");
+      setFormError(err?.response?.data?.error ?? (editingId !== null ? "Impossible de modifier la routine." : "Impossible de créer la routine."));
     }
   };
 
@@ -116,13 +152,19 @@ export default function RoutinesPanel() {
         <p className="text-xs text-slate-500 max-w-xl">
           Une routine se répète toute seule. <strong>Sauter ou reporter une occurrence ne change pas la routine</strong> : la prochaine reste prévue.
         </p>
-        <Button onClick={() => setShowForm((s) => !s)}>
+        <Button onClick={() => { resetForm(); setShowForm(true); }}>
           <Plus size={16} /> Nouvelle routine
         </Button>
       </div>
 
       {showForm && (
         <Card className="mb-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-slate-800 text-sm">{editingId !== null ? "Modifier la routine" : "Créer une routine"}</h2>
+            {editingId !== null && (
+              <span className="text-[11px] text-slate-400">Les occurrences passées déjà traitées restent intactes.</span>
+            )}
+          </div>
           <form onSubmit={submit} className="grid md:grid-cols-4 gap-3">
             <input className="border border-slate-200 rounded-lg px-3 py-2 text-sm md:col-span-4" placeholder="Ex: Sport, Réviser Python, Lire 20 pages…" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} />
             <select className="border border-slate-200 rounded-lg px-3 py-2 text-sm" value={frequency} onChange={(e) => setFrequency(e.target.value as "Daily" | "Weekly")}>
@@ -151,8 +193,8 @@ export default function RoutinesPanel() {
             <label className="text-xs text-slate-500">Jusqu'au (facultatif)<input type="date" className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
             {formError && <p role="alert" className="md:col-span-4 text-sm text-red-600">{formError}</p>}
             <div className="md:col-span-4 flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setShowForm(false)}>Annuler</Button>
-              <Button type="submit">Créer la routine</Button>
+              <Button variant="secondary" onClick={resetForm}>Annuler</Button>
+              <Button type="submit">{editingId !== null ? "Enregistrer les modifications" : "Créer la routine"}</Button>
             </div>
           </form>
         </Card>
@@ -235,7 +277,10 @@ export default function RoutinesPanel() {
                 </p>
                 {r.upcoming[0] && <p className="text-xs text-indigo-600 mt-1">Prochaine : {dayName(r.upcoming[0].date)}{r.upcoming[0].time ? ` à ${r.upcoming[0].time}` : ""}</p>}
               </div>
-              <button title="Arrêter cette routine (l'historique est conservé)" onClick={async () => { await deleteRoutine(r.id); loadRules(); loadWeek(); }} className="text-slate-300 hover:text-red-500"><Trash2 size={15} /></button>
+              <div className="flex items-center gap-1">
+                <button title="Modifier cette routine" onClick={() => startEdit(r)} className="text-slate-300 hover:text-brand-600 p-1"><Pencil size={15} /></button>
+                <button title="Arrêter cette routine (l'historique est conservé)" onClick={async () => { await deleteRoutine(r.id); loadRules(); loadWeek(); }} className="text-slate-300 hover:text-red-500 p-1"><Trash2 size={15} /></button>
+              </div>
             </div>
           </Card>
         ))}

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { sqlite } from "../db";
 import { getOccupiedBlocksForDate, getFreeSlots, proposeFlexiblePlacements } from "../services/plannerEngine";
 import { proposeUrgent, applyUrgent } from "../services/urgentPlanner";
+import { simulateWhatIf } from "../services/whatIf";
 import { z } from "zod";
 import { localDateString } from "../services/dateUtils";
 
@@ -131,6 +132,31 @@ router.post("/recovery", (req, res) => {
 router.delete("/recovery/:id", (req, res) => {
   sqlite.prepare(`DELETE FROM recovery_blocks WHERE id = ?`).run(Number(req.params.id));
   res.status(204).send();
+});
+
+// ---------- Simulation what-if : ne modifie jamais rien ----------
+const whatIfSchema = z.object({
+  horizonDays: z.number().int().min(1).max(31).optional(),
+  extraMinutesPerDay: z.number().int().min(0).max(720).optional(),
+  fixedBlock: z
+    .object({
+      date: z.string().regex(dateRe),
+      startTime: z.string().regex(timeRe),
+      endTime: z.string().regex(timeRe),
+      label: z.string().max(120).optional(),
+    })
+    .nullable()
+    .optional(),
+});
+
+router.post("/what-if", (req, res) => {
+  const parsed = whatIfSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Scénario invalide.", details: parsed.error.flatten() });
+  try {
+    res.json(simulateWhatIf(parsed.data));
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
+  }
 });
 
 export default router;

@@ -7,6 +7,7 @@ import { FileUp, Zap } from "lucide-react";
 import WeekView from "../components/WeekView";
 import UrgentDialog from "../components/UrgentDialog";
 import RecoveryEditor from "../components/RecoveryEditor";
+import WhatIfPanel from "../components/WhatIfPanel";
 import { localDateString } from "../lib/date";
 
 const KIND_STYLE: Record<string, { icon: string; color: string }> = {
@@ -145,7 +146,7 @@ function DayPlanning({ refreshKey }: { refreshKey: number }) {
   );
 }
 
-type Mode = "day" | "week" | "recovery";
+type Mode = "day" | "week" | "recovery" | "whatif";
 
 export default function Planning() {
   const [mode, setMode] = useState<Mode>("day");
@@ -157,6 +158,7 @@ export default function Planning() {
     ["day", "Jour"],
     ["week", "Semaine"],
     ["recovery", "Repas & sommeil"],
+    ["whatif", "Et si… ?"],
   ];
 
   return (
@@ -183,6 +185,7 @@ export default function Planning() {
       {mode === "day" && <DayPlanning refreshKey={refreshKey} />}
       {mode === "week" && <WeekView refreshKey={refreshKey} />}
       {mode === "recovery" && <RecoveryEditor onChanged={refresh} />}
+      {mode === "whatif" && <WhatIfPanel />}
 
       {urgentOpen && <UrgentDialog onClose={() => setUrgentOpen(false)} onApplied={refresh} />}
     </div>

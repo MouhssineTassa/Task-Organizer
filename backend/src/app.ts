@@ -20,6 +20,11 @@ import backupRouter from "./routes/backup";
 import hubRouter from "./routes/hub";
 import authRouter from "./routes/auth";
 import recurringRouter from "./routes/recurring";
+import skillsRouter from "./routes/skills";
+import flashcardsRouter from "./routes/flashcards";
+import questsRouter from "./routes/quests";
+import assistantRouter from "./routes/assistant";
+import settingsRouter from "./routes/settings";
 import { ALLOWED_ORIGINS, csrfGuard, requireAuth, securityHeaders } from "./middleware/security";
 
 export function createApp() {
@@ -37,7 +42,7 @@ export function createApp() {
 
   // Public : état du serveur.
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok", app: "Personal Life OS", version: "MVP5" });
+    res.json({ status: "ok", app: "Personal Life OS", version: "MVP6" });
   });
 
   app.use("/api", csrfGuard);
@@ -64,6 +69,11 @@ export function createApp() {
   app.use("/api/projects", projectsRouter);
   app.use("/api/hub", hubRouter);
   app.use("/api/backup", backupRouter);
+  app.use("/api/skills", skillsRouter);
+  app.use("/api/flashcards", flashcardsRouter);
+  app.use("/api/quests", questsRouter);
+  app.use("/api/assistant", assistantRouter);
+  app.use("/api/settings", settingsRouter);
 
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (err?.name === "MulterError" || /^Seuls les fichiers/.test(err?.message ?? "")) {

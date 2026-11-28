@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { getTasks, createTask, taskAction, deleteTask } from "../api/client";
+import { getTasks, createTask, taskAction, deleteTask, getSkills } from "../api/client";
 import type { Task, TaskPriority, TaskDifficulty, TaskType } from "../types";
+import type { Skill } from "../api/client";
 import { Card, Badge, PageHeader, Button } from "../components/ui";
 import { Plus, Trash2, CheckCircle2, SkipForward, CalendarClock, Pause, Ban } from "lucide-react";
 import HabitsPanel from "./HabitsPanel";
@@ -37,6 +38,7 @@ const emptyForm = {
   startTime: "",
   deadline: "",
   context: "",
+  skillId: "",
 };
 
 export default function Tasks() {
@@ -47,6 +49,11 @@ export default function Tasks() {
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [skills, setSkills] = useState<Skill[]>([]);
+
+  useEffect(() => {
+    getSkills().then(setSkills).catch(() => setSkills([]));
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -75,6 +82,7 @@ export default function Tasks() {
       startTime: form.startTime || null,
       deadline: form.deadline || null,
       context: form.context || null,
+      skillId: form.skillId ? Number(form.skillId) : null,
     });
     setForm(emptyForm);
     setShowForm(false);
@@ -219,6 +227,19 @@ export default function Tasks() {
               value={form.deadline}
               onChange={(e) => setForm({ ...form, deadline: e.target.value })}
             />
+            <select
+              className="border border-slate-200 rounded-lg px-3 py-2 text-sm md:col-span-3"
+              value={form.skillId}
+              onChange={(e) => setForm({ ...form, skillId: e.target.value })}
+              title="La complétion de cette tâche fera progresser la compétence choisie"
+            >
+              <option value="">Aucune compétence liée</option>
+              {skills.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
             <div className="md:col-span-3 flex gap-2 justify-end">
               <Button variant="secondary" onClick={() => setShowForm(false)}>
                 Annuler

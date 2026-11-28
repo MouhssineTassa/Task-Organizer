@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "npm run build && node --test tests/planner.test.js tests/backup.test.js tests/auth.test.js tests/recurring.test.js",
+    "test": "npm run build && node --test tests/planner.test.js tests/backup.test.js tests/auth.test.js tests/recurring.test.js tests/mvp6.test.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc -p .",
     "start": "node dist/index.js",
@@ -41,5 +41,8 @@
     "drizzle-kit": "^0.31.11",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.6.3"
+  },
+  "allowScripts": {
+    "better-sqlite3@11.10.0": true
   }
 }

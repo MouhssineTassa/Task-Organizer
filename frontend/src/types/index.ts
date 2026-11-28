@@ -26,6 +26,7 @@ export interface TaskInput {
   subjectId?: number | null;
   goalId?: number | null;
   missionId?: number | null;
+  skillId?: number | null;
   tags?: string | null;
 }
 
@@ -51,6 +52,7 @@ export interface Task {
   status: TaskStatus;
   context: string | null;
   subject_id: number | null;
+  skill_id: number | null;
   tags: string | null;
   created_at: string;
   updated_at: string;

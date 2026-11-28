@@ -1,6 +1,7 @@
 import { sqlite } from "../db";
 import { localDateString } from "./dateUtils";
 import { occurrencesForDate } from "./recurring";
+import { getWorkloadSettings, WORKLOAD_LABELS } from "./settings";
 
 /**
  * PLANNER ENGINE (MVP1)
@@ -124,17 +125,24 @@ export function getOccupiedBlocksForDate(dateStr: string): Block[] {
   return blocks.sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
 }
 
-/** Calcule les créneaux libres restants sur une journée (par défaut 07:00–23:00). */
+/**
+ * Calcule les créneaux libres restants sur une journée. La fenêtre par défaut
+ * suit le mode de charge choisi (normale / semaine chargée / vacances), mais
+ * un appelant peut imposer une fenêtre explicite (ex. simulation what-if).
+ */
 export function getFreeSlots(
   dateStr: string,
-  dayStart = "07:00",
-  dayEnd = "23:00"
+  dayStart?: string,
+  dayEnd?: string
 ): Array<{ start: string; end: string; durationMinutes: number }> {
+  const workload = getWorkloadSettings();
+  const windowStart = dayStart ?? workload.dayStart;
+  const windowEnd = dayEnd ?? workload.dayEnd;
   const occupied = getOccupiedBlocksForDate(dateStr).filter((b) => b.kind !== "TaskProposal");
   const slots: Array<{ start: string; end: string; durationMinutes: number }> = [];
 
-  let cursor = toMinutes(dayStart);
-  const end = toMinutes(dayEnd);
+  let cursor = toMinutes(windowStart);
+  const end = toMinutes(windowEnd);
 
   for (const block of occupied) {
     const bStart = toMinutes(block.startTime);
@@ -183,6 +191,24 @@ export function proposeFlexiblePlacements(horizonDays = 7): {
 
   const proposals: PlacementProposal[] = [];
   const failures: PlacementFailure[] = [];
+  const workload = getWorkloadSettings();
+  const usedFocusByDay = new Map<string, number>();
+
+  /** Minutes déjà engagées ce jour-là (tâches placées + occurrences de routines avec horaire). */
+  const plannedFocusMinutes = (dateStr: string): number => {
+    const taskMinutes = (
+      sqlite
+        .prepare(
+          `SELECT COALESCE(SUM(estimated_minutes), 0) AS m FROM tasks
+           WHERE date = ? AND start_time IS NOT NULL AND status = 'Pending'`
+        )
+        .get(dateStr) as { m: number }
+    ).m;
+    const occurrenceMinutes = occurrencesForDate(dateStr)
+      .filter((o) => o.status === "Pending" && o.time)
+      .reduce((sum, o) => sum + (o.estimatedMinutes || 30), 0);
+    return taskMinutes + occurrenceMinutes;
+  };
 
   for (const task of flexTasks) {
     let placed = false;
@@ -195,6 +221,10 @@ export function proposeFlexiblePlacements(horizonDays = 7): {
 
       if (deadline && date > deadline) break;
 
+      const used = usedFocusByDay.get(dateStr) ?? plannedFocusMinutes(dateStr);
+      usedFocusByDay.set(dateStr, used);
+      if (used + task.estimated_minutes > workload.dailyFocusLimitMinutes) continue;
+
       const slots = getFreeSlots(dateStr);
       const fit = slots.find((s) => s.durationMinutes >= task.estimated_minutes);
       if (fit) {
@@ -206,6 +236,7 @@ export function proposeFlexiblePlacements(horizonDays = 7): {
           proposedStart: fit.start,
           proposedEnd: toTime(startMin + task.estimated_minutes),
         });
+        usedFocusByDay.set(dateStr, used + task.estimated_minutes);
         placed = true;
         break;
       }
@@ -217,7 +248,7 @@ export function proposeFlexiblePlacements(horizonDays = 7): {
         title: task.title,
         reason: deadline
           ? `Impossible de placer "${task.title}" (${task.estimated_minutes} min) avant la deadline sans modifier tes créneaux déjà réservés.`
-          : `Aucun créneau de ${task.estimated_minutes} min trouvé dans les ${horizonDays} prochains jours.`,
+          : `Aucun créneau de ${task.estimated_minutes} min trouvé dans les ${horizonDays} prochains jours (${WORKLOAD_LABELS[workload.mode]} : ${workload.dailyFocusLimitMinutes} min de concentration par jour).`,
       });
     }
   }

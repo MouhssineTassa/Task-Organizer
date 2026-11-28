@@ -17,7 +17,10 @@ import Inbox from "./pages/Inbox";
 import SearchPage from "./pages/SearchPage";
 import Analytics from "./pages/Analytics";
 import Parametres from "./pages/Parametres";
-import { Assistant } from "./pages/Placeholders";
+import Assistant from "./pages/Assistant";
+import Skills from "./pages/Skills";
+import Revisions from "./pages/Revisions";
+import Quetes from "./pages/Quetes";
 
 function App() {
   return (
@@ -40,6 +43,9 @@ function App() {
           <Route path="inbox" element={<Inbox />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="search" element={<SearchPage />} />
+          <Route path="competences" element={<Skills />} />
+          <Route path="revisions" element={<Revisions />} />
+          <Route path="quetes" element={<Quetes />} />
           <Route path="assistant" element={<Assistant />} />
           <Route path="parametres" element={<Parametres />} />
         </Route>

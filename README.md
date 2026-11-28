@@ -5,8 +5,8 @@ du temps universitaire, tâches, événements, pauses/repos, et notes — pensé
 pour évoluer vers les modules Études avancées, Bibliothèque, Media, Sport,
 Objectifs/XP/Trophées et Assistant IA.
 
-Ce livrable correspond aux **MVP1 à MVP5** du cahier des charges
-(Phases 1 à 19, hors Skills) : architecture, base de données, Dashboard, Planning (EDT
+Ce livrable correspond aux **MVP1 à MVP6** du cahier des charges
+(Phases 1 à 19) : architecture, base de données, Dashboard, Planning (EDT
 prioritaire et verrouillé), import EDT PDF avec brouillon validable, Tâches,
 Événements, pauses/repas/sommeil, report/skip, proposition de placement des
 tâches flexibles, **Habitudes avec séries (streaks) et protection**, **XP,
@@ -21,10 +21,13 @@ saison/épisode avec « prochain épisode », notes personnelles), des
 **recommandations locales** (onglet « Pour toi »), le **Sport** (programmes,
 séances avec exercices/séries/charges, progression), les **Projets** (Kanban
 À faire / En cours / Terminé), l'**Inbox** de capture rapide, la **recherche
-globale**, le bouton **Ajout rapide** et les **Statistiques**. Les portails
-restants (Assistant IA...) sont présents dans la
-navigation avec un état « à venir » explicite — rien n'est simulé avec de
-fausses données.
+globale**, le bouton **Ajout rapide** et les **Statistiques**. Le **MVP6**
+ajoute les **Compétences** (séances de pratique, XP et tâches liées), les
+**Révisions** (flashcards avec répétition espacée), les **Quêtes** quotidiennes
+et hebdomadaires calculées depuis les données réelles, un **Assistant local**
+sans IA externe, la **simulation What-if**, le **mode de charge** (semaine
+normale / chargée / vacances) et la **modification des routines** dans
+l'interface. Rien n'est simulé avec de fausses données.
 
 ## Architecture
 
@@ -202,7 +205,7 @@ qui modifient des données exigent aussi l'en-tête `X-PLOS: 1` (protection CSRF
   progression par exercice ; Projets : carte déplacée en DONE → progression
   100 % et XP ; Inbox → conversion en tâche → retrouvée par la recherche
   globale ; statistiques et recommandations locales renvoyées par `/api/hub`
-- Non-régression complète MVP1 à MVP5 revérifiée ensemble après
+- Non-régression complète MVP1 à MVP6 revérifiée ensemble après
   l'ajout du portail Études (tâches, événements, planning, habitudes,
   progression, études, notes)
 
@@ -279,9 +282,62 @@ enregistrées (terminée, sautée, annulée, reportée). Conséquences voulues :
 Différence avec les **Habitudes** : une habitude suit une série (streak) sans horaire fixe ;
 une routine est une tâche planifiée qui occupe le calendrier.
 
-Limites actuelles : pas de modification d'une routine existante dans l'interface (l'API
-`PUT` existe), pas de fréquence mensuelle, et les routines **sans horaire** ne sont pas
+Limites actuelles : pas de fréquence mensuelle, et les routines **sans horaire** ne sont pas
 encore proposées automatiquement dans les créneaux libres.
+
+## Compétences, révisions, quêtes et assistant local (MVP6)
+
+### Compétences (`routes/skills.ts`)
+
+Une compétence est un domaine que tu pratiques réellement (Python, guitare, anglais…).
+Chaque **séance de pratique** enregistrée (date, minutes, note) verse de l'XP :
+2 XP minimum, puis 1 XP par tranche de 10 minutes, plafonné à 30 XP. Une tâche peut être
+**liée à une compétence** : sa complétion verse l'XP de difficulté habituelle et la rattache
+à la compétence. Archiver une compétence conserve tout l'historique (tâches, séances, XP).
+L'interface affiche niveau, XP, minutes pratiquées, séances et progression vers l'objectif.
+
+### Révisions (`routes/flashcards.ts`)
+
+Cartes **question / réponse** rangées en paquets, avec répétition espacée inspirée de SM-2 :
+`À revoir` remet la carte à aujourd'hui, `Difficile` / `Bien` / `Facile` allongent l'intervalle.
+L'XP (1 / 2 / 3 / 5) n'est versé **qu'une fois par carte et par jour** : réviser en boucle ne
+permet pas de farmer. Les cartes sont comptées dans les quêtes et le briefing de l'assistant.
+
+### Quêtes (`services/quests.ts`)
+
+Objectifs courts quotidiens et hebdomadaires, **recalculés depuis la base** (tâches et routines
+terminées, minutes de focus, révisions, habitudes, sport, pages lues). Réclamer une quête verse
+son XP **une seule fois par période** (contrainte `UNIQUE (quest_code, period_key)`) ; une quête
+non terminée est refusée.
+
+### Assistant local (`services/assistant.ts`)
+
+Assistant **déterministe** : aucun modèle externe, aucune donnée envoyée sur Internet, aucun
+chiffre inventé. Il lit la base réelle et répond à des intentions explicites (plan du jour,
+priorités, créneaux libres, cartes à réviser, objectifs/missions, progression, bilan de semaine,
+prochain examen). Il peut préparer un **brouillon de tâche** à partir d'une phrase en français
+(« révise Python demain à 18h pendant 45 min ») : le brouillon **n'écrit rien**, la création
+n'a lieu qu'après confirmation explicite. L'interface indique clairement ce qu'il ne fait pas.
+
+### Simulation What-if et mode de charge
+
+- **What-if** (`services/whatIf.ts`, onglet Planning → « Et si… ? ») : simule l'ajout d'un bloc
+  ou d'une charge quotidienne supplémentaire, compare les créneaux libres et liste les tâches
+  flexibles qui ne tiendraient plus. **Aucune écriture** : `applied: false` est renvoyé.
+- **Mode de charge** (Paramètres) : `normale`, `semaine chargée` ou `vacances` ajuste la fenêtre
+  de journée et la limite de concentration quotidienne utilisée par le planificateur. Il ne
+  déplace **jamais** un cours, un événement ou une tâche déjà planifiée : l'EDT reste prioritaire.
+
+### Limites honnêtes du MVP6
+
+- L'assistant est **local et à règles**, pas un grand modèle de langage : il ne comprend que les
+  intentions listées et peut demander une reformulation.
+- Le What-if **simule** (capacités et tâches plaçables) ; il n'applique pas automatiquement un
+  nouveau planning.
+- Le catalogue de quêtes est fixe (pas de quête personnalisée).
+- L'ajout rapide flottant propose toujours Inbox / Tâche / Note ; la saisie en langage naturel
+  passe par l'Assistant avec confirmation.
+- Pas d'édition de compétence dans l'interface (création, séances, archivage) ; l'API `PUT` existe.
 
 ## Sécurité
 
@@ -337,8 +393,11 @@ fonctionne normalement.
 
 ## Suite du projet
 
-Ce livrable correspond aux MVP1 à MVP5 (Skills non réalisés), plus la
-sauvegarde/restauration, le PWA, l'authentification locale et les tâches
-récurrentes. Les phases suivantes du cahier des charges (Skills, quêtes,
-quiz/flashcards, Assistant IA, What-if, mode semaine chargée/vacances) peuvent être ajoutées de manière itérative sans casser
-l'existant, comme le prévoit le cahier des charges d'origine.
+Ce livrable correspond aux **MVP1 à MVP6**, plus la sauvegarde/restauration, le PWA,
+l'authentification locale et les tâches récurrentes. Les briques du cahier des charges
+(Skills, quêtes, flashcards, assistant local, What-if, mode semaine chargée/vacances) sont
+désormais présentes. Les évolutions suivantes peuvent être ajoutées de manière itérative sans
+casser l'existant : assistant conversationnel plus riche (toujours local ou explicitement
+connecté), application d'un scénario What-if après validation, quêtes personnalisées,
+statistiques de rétention des cartes, édition complète des compétences, et Quick Add
+langage naturel directement dans le bouton flottant.

@@ -275,10 +275,41 @@ calcul du prochain épisode `S03E08`. Terminer un média verse 20 XP (domaine
   filtre par type ; bouton flottant **Ajout rapide** (Inbox / Tâche / Note) ;
   pages Inbox, Statistiques, Projets, Sport ; onglet « Pour toi » dans Media.
 
-Non réalisé à ce stade : **Skills** (compétences avec progression), saisie en
-langage naturel du Quick Add, revue hebdomadaire dédiée, et Quick Add direct
-pour livre/film/événement/workout/objectif (seuls Inbox, Tâche et Note sont
-proposés ; le reste passe par l'Inbox puis les portails).
+## MVP6 — Compétences, révisions, quêtes, assistant local, What-if, mode de charge
+
+- **Réglages** (`services/settings.ts`, table `app_settings`) : `workload_mode`
+  (`normal` / `busy` / `holiday`), fenêtre de journée et limite de
+  concentration quotidienne. `getFreeSlots` et `proposeFlexiblePlacements`
+  lisent ces réglages ; aucun cours, événement ou tâche existante n'est déplacé.
+- **Compétences** (`routes/skills.ts`, tables `skills` / `skill_logs`) : séances
+  de pratique réelles, XP borné (2 à 30 par séance), tâches liées via
+  `tasks.skill_id`, XP rattaché via `xp_events.skill_id`, archivage non destructif.
+- **Révisions** (`routes/flashcards.ts`, tables `flashcards` / `flashcard_reviews`) :
+  répétition espacée SM-2 simplifiée, XP par note une seule fois par carte et par
+  jour, statistiques par paquet. Les dates « métier » restent locales même quand
+  `reviewed_at` est stocké en UTC.
+- **Quêtes** (`services/quests.ts`, table `quest_claims`) : catalogue fixe de
+  quêtes quotidiennes/hebdomadaires, progression recalculée depuis les tâches,
+  routines, révisions, habitudes, sport et lecture ; réclamation idempotente par
+  `(quest_code, period_key)`.
+- **Assistant local** (`services/assistant.ts`, `routes/assistant.ts`) : règles
+  déterministes sur la base réelle (briefing, priorités, créneaux, cartes,
+  objectifs, progression, bilan, examens) et brouillon de tâche en français.
+  Le brouillon n'écrit rien ; `POST /assistant/confirm-task` est l'unique écriture,
+  appelée après confirmation dans l'interface. Aucun appel réseau.
+- **What-if** (`services/whatIf.ts`, `POST /planning/what-if`) : simulation en
+  lecture seule des capacités par jour, conflits avec les blocs verrouillés et
+  tâches flexibles qui ne tiendraient plus. Réponse `applied: false`.
+- **Routines** : l'interface réutilise `PUT /recurring/rules/:id` pour modifier une
+  règle sans réécrire les occurrences passées déjà traitées.
+- **Tests** : `tests/mvp6.test.js` couvre migrations idempotentes, réglages,
+  compétences, révisions, quêtes, assistant (brouillon sans écriture), What-if et
+  protection d'authentification des nouvelles routes.
+
+Limites assumées : l'assistant est à règles (pas de LLM), le What-if n'applique
+pas de planning, les quêtes ne sont pas personnalisables, et l'ajout rapide
+flottant reste limité à Inbox / Tâche / Note (le langage naturel passe par
+l'Assistant avec confirmation).
 
 ## Planning avancé : urgences, repas/sommeil, vue semaine, fuseau horaire
 

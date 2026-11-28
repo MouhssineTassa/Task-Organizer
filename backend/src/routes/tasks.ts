@@ -23,6 +23,7 @@ const taskInputSchema = z.object({
   subjectId: z.number().int().optional().nullable(),
   goalId: z.number().int().optional().nullable(),
   missionId: z.number().int().optional().nullable(),
+  skillId: z.number().int().optional().nullable(),
   tags: z.string().optional().nullable(),
 });
 
@@ -53,8 +54,8 @@ router.post("/", (req, res) => {
 
   const info = sqlite
     .prepare(
-      `INSERT INTO tasks (title, description, category, priority, difficulty, task_type, flexibility, estimated_minutes, date, start_time, deadline, status, context, subject_id, goal_id, mission_id, tags, created_at, updated_at)
-       VALUES (@title, @description, @category, @priority, @difficulty, @taskType, @flexibility, @estimatedMinutes, @date, @startTime, @deadline, 'Pending', @context, @subjectId, @goalId, @missionId, @tags, @createdAt, @updatedAt)`
+      `INSERT INTO tasks (title, description, category, priority, difficulty, task_type, flexibility, estimated_minutes, date, start_time, deadline, status, context, subject_id, goal_id, mission_id, skill_id, tags, created_at, updated_at)
+       VALUES (@title, @description, @category, @priority, @difficulty, @taskType, @flexibility, @estimatedMinutes, @date, @startTime, @deadline, 'Pending', @context, @subjectId, @goalId, @missionId, @skillId, @tags, @createdAt, @updatedAt)`
     )
     .run({
       title: t.title,
@@ -72,6 +73,7 @@ router.post("/", (req, res) => {
       subjectId: t.subjectId ?? null,
       goalId: t.goalId ?? null,
       missionId: t.missionId ?? null,
+      skillId: t.skillId ?? null,
       tags: t.tags ?? null,
       createdAt: now,
       updatedAt: now,
@@ -96,7 +98,8 @@ router.put("/:id", (req, res) => {
     .prepare(
       `UPDATE tasks SET title=@title, description=@description, category=@category, priority=@priority,
        difficulty=@difficulty, task_type=@taskType, flexibility=@flexibility, estimated_minutes=@estimatedMinutes,
-       date=@date, start_time=@startTime, deadline=@deadline, context=@context, subject_id=@subjectId, tags=@tags,
+       date=@date, start_time=@startTime, deadline=@deadline, context=@context, subject_id=@subjectId,
+       goal_id=@goalId, mission_id=@missionId, skill_id=@skillId, tags=@tags,
        updated_at=@updatedAt WHERE id=@id`
     )
     .run({
@@ -114,6 +117,9 @@ router.put("/:id", (req, res) => {
       deadline: t.deadline !== undefined ? t.deadline : (existing as any).deadline,
       context: t.context !== undefined ? t.context : (existing as any).context,
       subjectId: t.subjectId !== undefined ? t.subjectId : (existing as any).subject_id,
+      goalId: t.goalId !== undefined ? t.goalId : (existing as any).goal_id,
+      missionId: t.missionId !== undefined ? t.missionId : (existing as any).mission_id,
+      skillId: t.skillId !== undefined ? t.skillId : (existing as any).skill_id,
       tags: t.tags !== undefined ? t.tags : (existing as any).tags,
       updatedAt: now,
     });
@@ -150,7 +156,7 @@ router.post("/:id/action", (req, res) => {
       completedAt = now;
       if (!wasAlreadyCompleted) {
         xpAwarded = XP_BY_DIFFICULTY[existing.difficulty] ?? XP_BY_DIFFICULTY.Medium;
-        awardXp("Task", id, existing.category, xpAwarded, `Tâche terminée : ${existing.title}`);
+        awardXp("Task", id, existing.category, xpAwarded, `Tâche terminée : ${existing.title}`, existing.skill_id ?? null);
       }
       break;
     }

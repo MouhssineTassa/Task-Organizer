@@ -68,6 +68,8 @@ router.get("/search", (req, res) => {
   push("Routine", sqlite.prepare(`SELECT id, title FROM recurring_rules WHERE active = 1 AND (title LIKE ? OR description LIKE ?) LIMIT 20`).all(like, like), "title");
   push("Projet", sqlite.prepare(`SELECT id, title FROM projects WHERE title LIKE ? OR description LIKE ? LIMIT 20`).all(like, like), "title");
   push("Objectif", sqlite.prepare(`SELECT id, title FROM goals WHERE title LIKE ? LIMIT 20`).all(like), "title");
+  push("Compétence", sqlite.prepare(`SELECT id, name FROM skills WHERE status = 'Active' AND (name LIKE ? OR description LIKE ?) LIMIT 20`).all(like, like), "name");
+  push("Révision", sqlite.prepare(`SELECT id, question, deck FROM flashcards WHERE question LIKE ? OR answer LIKE ? OR tags LIKE ? LIMIT 20`).all(like, like, like), "question", "deck");
 
   const type = req.query.type ? String(req.query.type) : null;
   res.json(type ? results.filter((r) => r.type === type) : results);
@@ -111,8 +113,24 @@ router.get("/analytics", (_req, res) => {
        FROM tasks WHERE status = 'Completed' AND actual_minutes IS NOT NULL`
     )
     .get();
+  const reviewsDone = (sqlite.prepare(`SELECT COUNT(*) as c FROM flashcard_reviews`).get() as { c: number }).c;
+  const questsClaimed = (sqlite.prepare(`SELECT COUNT(*) as c FROM quest_claims`).get() as { c: number }).c;
+  const practiceMinutes = (sqlite.prepare(`SELECT COALESCE(SUM(minutes),0) as m FROM skill_logs`).get() as { m: number }).m;
 
-  res.json({ perDay, byStatus, studyMinutes, pagesRead, workouts, mediaDone, booksDone, xpByCategory, estimateVsActual });
+  res.json({
+    perDay,
+    byStatus,
+    studyMinutes,
+    pagesRead,
+    workouts,
+    mediaDone,
+    booksDone,
+    xpByCategory,
+    estimateVsActual,
+    reviewsDone,
+    questsClaimed,
+    practiceMinutes,
+  });
 });
 
 // ---------- RECOMMANDATIONS LOCALES ----------
