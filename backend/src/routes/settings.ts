@@ -1,6 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
-import { describeWorkload, getWorkloadSettings, isWorkloadMode, updateWorkloadSettings } from "../services/settings";
+import {
+  describeWorkload,
+  getCatalogConfig,
+  getWorkloadSettings,
+  isWorkloadMode,
+  setTmdbApiKey,
+  updateWorkloadSettings,
+} from "../services/settings";
+import { describeProviders } from "../services/externalCatalog";
 import { getFreeSlots } from "../services/plannerEngine";
 import { localDateString } from "../services/dateUtils";
 
@@ -9,7 +17,21 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 
 router.get("/", (_req, res) => {
-  res.json({ workload: describeWorkload() });
+  res.json({ workload: describeWorkload(), catalog: getCatalogConfig() });
+});
+
+// ---------- Catalogues externes (MVP7) ----------
+router.get("/catalog", (_req, res) => {
+  res.json({ ...getCatalogConfig(), providers: describeProviders() });
+});
+
+router.put("/catalog", (req, res) => {
+  const parsed = z
+    .object({ tmdbApiKey: z.string().max(200).nullable().optional() })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Réglage invalide." });
+  if (parsed.data.tmdbApiKey !== undefined) setTmdbApiKey(parsed.data.tmdbApiKey);
+  res.json({ ...getCatalogConfig(), providers: describeProviders() });
 });
 
 router.get("/workload", (_req, res) => {

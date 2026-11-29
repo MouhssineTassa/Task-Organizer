@@ -5,7 +5,7 @@ du temps universitaire, tâches, événements, pauses/repos, et notes — pensé
 pour évoluer vers les modules Études avancées, Bibliothèque, Media, Sport,
 Objectifs/XP/Trophées et Assistant IA.
 
-Ce livrable correspond aux **MVP1 à MVP6** du cahier des charges
+Ce livrable correspond aux **MVP1 à MVP7** du cahier des charges
 (Phases 1 à 19) : architecture, base de données, Dashboard, Planning (EDT
 prioritaire et verrouillé), import EDT PDF avec brouillon validable, Tâches,
 Événements, pauses/repas/sommeil, report/skip, proposition de placement des
@@ -27,7 +27,12 @@ ajoute les **Compétences** (séances de pratique, XP et tâches liées), les
 et hebdomadaires calculées depuis les données réelles, un **Assistant local**
 sans IA externe, la **simulation What-if**, le **mode de charge** (semaine
 normale / chargée / vacances) et la **modification des routines** dans
-l'interface. Rien n'est simulé avec de fausses données.
+l'interface. Le **MVP7** branche des **catalogues externes optionnels**
+(TMDB pour films/séries, Jikan/MyAnimeList pour anime, Open Library pour
+livres) avec import explicite et notes de la source, et étend l'assistant
+local avec de nouvelles lectures utiles (quoi faire maintenant, plan de
+demain, habitudes en danger, compétences, quêtes, études, lectures/médias,
+Inbox). Rien n'est simulé avec de fausses données.
 
 ## Architecture
 
@@ -137,6 +142,7 @@ Copier `backend/.env.example` en `backend/.env` pour modifier la configuration (
 | `backend/.env` | `HOST` | Interface d'écoute (défaut `127.0.0.1` = cet ordinateur uniquement ; `0.0.0.0` ouvre au réseau local) |
 | `backend/.env` | `FRONTEND_ORIGINS` | Origines autorisées à appeler l'API depuis un navigateur (défaut : `localhost`/`127.0.0.1` ports 5173 et 4173) |
 | `backend/.env` | `COOKIE_SECURE` | `true` uniquement si l'application est servie en HTTPS |
+| `backend/.env` | `TMDB_API_KEY` | Clé API TMDB facultative (films/séries externes). Prioritaire sur la clé enregistrée dans Paramètres |
 | `backend/.env` | `LOGIN_MAX_FAILS`, `LOGIN_LOCK_SECONDS` | Essais de connexion avant blocage (5) et durée du premier blocage (60 s, doublée à chaque récidive, 15 min max) |
 | `frontend/.env` | `VITE_API_URL` | URL de l'API. Par défaut elle suit le nom d'hôte de la page (`localhost` ou `127.0.0.1`), port 4000 |
 
@@ -170,6 +176,12 @@ qui modifient des données exigent aussi l'en-tête `X-PLOS: 1` (protection CSRF
 | Sport | `GET/POST/DELETE /api/sport/programs`, `GET/POST/DELETE /api/sport/sessions`, `GET /api/sport/progress` |
 | Projets | `GET/POST /api/projects`, `DELETE /api/projects/:id`, `POST /api/projects/:id/tasks`, `PUT /api/projects/tasks/:taskId` (déplacement Kanban) |
 | Hub | `GET/POST /api/hub/inbox`, `POST /api/hub/inbox/:id/convert` (task/note), `DELETE /api/hub/inbox/:id`, `GET /api/hub/search?q=`, `GET /api/hub/analytics`, `GET /api/hub/recommendations/media` |
+| Compétences (MVP6) | `GET/POST /api/skills`, `PUT/DELETE /api/skills/:id`, `GET/POST /api/skills/:id/logs` |
+| Révisions (MVP6) | `GET/POST /api/flashcards`, `PUT/DELETE /api/flashcards/:id`, `POST /api/flashcards/:id/review`, `GET /api/flashcards/stats` |
+| Quêtes (MVP6) | `GET /api/quests`, `POST /api/quests/:code/claim` |
+| Assistant local | `GET /api/assistant/briefing`, `GET /api/assistant/capabilities`, `POST /api/assistant/chat`, `POST /api/assistant/parse-task`, `POST /api/assistant/confirm-task` |
+| Réglages | `GET /api/settings`, `GET/PUT /api/settings/workload`, `GET/PUT /api/settings/catalog` |
+| Catalogues externes (MVP7) | `GET /api/catalog/providers`, `GET /api/catalog/search?provider=&q=`, `GET /api/catalog/item?provider=&id=`, `POST /api/catalog/import` |
 
 ## Tests réalisés pendant le développement
 
@@ -205,9 +217,17 @@ qui modifient des données exigent aussi l'en-tête `X-PLOS: 1` (protection CSRF
   progression par exercice ; Projets : carte déplacée en DONE → progression
   100 % et XP ; Inbox → conversion en tâche → retrouvée par la recherche
   globale ; statistiques et recommandations locales renvoyées par `/api/hub`
-- Non-régression complète MVP1 à MVP6 revérifiée ensemble après
+- Non-régression complète MVP1 à MVP7 revérifiée ensemble après
   l'ajout du portail Études (tâches, événements, planning, habitudes,
   progression, études, notes)
+- MVP6 : compétence → séance de 15 min (2 XP) et séance longue (plafond 30 XP) →
+  tâche liée → XP rattaché ; carte révisée deux fois le même jour → XP versé une
+  seule fois ; quête terminée réclamée une seule fois ; brouillon d'assistant →
+  aucune écriture avant confirmation ; What-if → créneaux réels inchangés
+- MVP7 : catalogue externe → clé TMDB masquée et jamais renvoyée ; recherche sans
+  clé → refus explicite sans appel réseau ; import d'un élément déjà présent →
+  `created: false` et index unique ; assistant → nouvelles intentions (focus,
+  demain, habitudes, compétences, quêtes, études, médias, inbox)
 
 ## Tests automatisés
 
@@ -215,7 +235,7 @@ qui modifient des données exigent aussi l'en-tête `X-PLOS: 1` (protection CSRF
 
 ```bash
 cd backend
-npm test        # compile puis lance tests/planner.test.js et tests/backup.test.js (base et dossier temporaires)
+npm test        # compile puis lance tous les tests (planner, backup, auth, recurring, mvp6, mvp7) sur des bases temporaires
 ```
 
 Couvre aussi la **sauvegarde / restauration** : aller-retour complet (base +
@@ -240,7 +260,7 @@ protégée, report (jour d'origine libéré, nouveau bloc au bon horaire), urgen
 déplace une seule occurrence sans modifier la routine, 400 jours de calendrier sans
 trou en fuseau Casablanca, validation de l'API, sauvegarde/restauration des
 exceptions. Six bugs réalistes ont été introduits un par un : tous détectés.
-42 tests au total.
+58 tests au total (dont 10 pour le MVP6 et 6 pour le MVP7).
 
 Couvre : date locale (pas de décalage UTC), urgence refusée sur un repas / un
 cours de l'EDT / le sommeil qui passe minuit, « proposer ne modifie rien »,
@@ -313,11 +333,29 @@ non terminée est refusée.
 ### Assistant local (`services/assistant.ts`)
 
 Assistant **déterministe** : aucun modèle externe, aucune donnée envoyée sur Internet, aucun
-chiffre inventé. Il lit la base réelle et répond à des intentions explicites (plan du jour,
-priorités, créneaux libres, cartes à réviser, objectifs/missions, progression, bilan de semaine,
-prochain examen). Il peut préparer un **brouillon de tâche** à partir d'une phrase en français
+chiffre inventé. Il lit la base réelle et répond à des intentions explicites. Le MVP7 ajoute
+une liste de **fonctionnalités locales** exposée par `GET /api/assistant/capabilities` et
+affichée dans la page Assistant (chaque exemple est cliquable) :
+
+- **Plan du jour** et **plan de demain** : blocs occupés, tâches datées, cartes, quêtes, examen.
+- **Quoi faire maintenant** : croise l'heure, le créneau libre en cours et la priorité des
+  tâches, et indique si la tâche tient dans le temps restant.
+- **Priorités** : tâches en attente classées par date, priorité et échéance, retards signalés.
+- **Créneaux libres** : créneaux du jour et placements proposés pour les tâches flexibles.
+- **Révisions** : cartes dont la date de révision est atteinte, par paquet.
+- **Habitudes et séries** : habitudes actives, séries en jeu aujourd'hui, habitudes restantes.
+- **Compétences** : minutes et séances de pratique des 7 derniers jours, par compétence.
+- **Quêtes** : progression quotidienne/hebdomadaire et éléments à réclamer.
+- **Études** : prochain examen et avancement des tâches liées aux documents importés.
+- **Objectifs / missions**, **XP et niveau**, **bilan de la semaine**.
+- **Lectures et médias** : suggestions issues uniquement de la bibliothèque locale (statuts
+  et progression), jamais d'un catalogue externe.
+- **Inbox** : nombre d'éléments non triés, sans conversion automatique.
+
+Il peut aussi préparer un **brouillon de tâche** à partir d'une phrase en français
 (« révise Python demain à 18h pendant 45 min ») : le brouillon **n'écrit rien**, la création
-n'a lieu qu'après confirmation explicite. L'interface indique clairement ce qu'il ne fait pas.
+n'a lieu qu'après confirmation explicite. C'est la **seule** capacité qui écrit, et elle est
+marquée comme telle dans l'interface.
 
 ### Simulation What-if et mode de charge
 
@@ -328,7 +366,37 @@ n'a lieu qu'après confirmation explicite. L'interface indique clairement ce qu'
   de journée et la limite de concentration quotidienne utilisée par le planificateur. Il ne
   déplace **jamais** un cours, un événement ou une tâche déjà planifiée : l'EDT reste prioritaire.
 
-### Limites honnêtes du MVP6
+## Catalogues externes optionnels (MVP7)
+
+Les catalogues locaux restent la source de vérité. En plus, les pages **Bibliothèque** et
+**Média** proposent une recherche **opt-in** dans des bases publiques :
+
+| Source | Contenu | Clé requise |
+| --- | --- | --- |
+| **TMDB** | Films et séries (fiche, affiche, note /10, nombre de votes) | Oui, clé gratuite |
+| **Jikan / MyAnimeList** | Anime (fiche, affiche, note /10, nombre de votes) | Non |
+| **Open Library / Internet Archive** | Livres (fiche, couverture, note /5, nombre de votes) | Non |
+
+Principes :
+
+- **Aucune requête au chargement** : la recherche ne part que lorsque tu cliques sur
+  « Chercher ». Seuls le texte recherché (et la clé TMDB) sortent de ta machine.
+- **Cache local** dans `external_cache` (24 h pour les recherches, 7 jours pour les fiches) :
+  une coupure Internet ne casse pas l'existant et les doublons d'appels sont évités.
+- **Import explicite** : choisir « + Ajouter » crée la fiche dans ton catalogue local et
+  l'ajoute à ta bibliothèque (`Watchlist` / `ToRead`). Un même élément externe ne peut pas être
+  importé deux fois (index unique `(external_source, external_id)`).
+- **Notes séparées** : `external_rating` / `external_ratings_count` (note publique de la source)
+  ne sont **jamais** fusionnées avec `personal_rating` (ta note). L'interface affiche la source,
+  l'échelle et le nombre de votes.
+- **Dégradation honnête** : sans clé TMDB, films et séries restent indisponibles avec un message
+  explicite ; anime et livres fonctionnent sans clé. Une source en panne renvoie une erreur
+  claire (délai de 8 s) sans inventer de résultat.
+
+La clé TMDB se configure dans **Paramètres → Catalogues externes** (stockée localement, jamais
+renvoyée en clair) ou via la variable d'environnement `TMDB_API_KEY`, qui est prioritaire.
+
+### Limites honnêtes des MVP6 / MVP7
 
 - L'assistant est **local et à règles**, pas un grand modèle de langage : il ne comprend que les
   intentions listées et peut demander une reformulation.
@@ -338,6 +406,11 @@ n'a lieu qu'après confirmation explicite. L'interface indique clairement ce qu'
 - L'ajout rapide flottant propose toujours Inbox / Tâche / Note ; la saisie en langage naturel
   passe par l'Assistant avec confirmation.
 - Pas d'édition de compétence dans l'interface (création, séances, archivage) ; l'API `PUT` existe.
+- **Catalogues externes** : nécessitent Internet au moment de la recherche ; les résultats peuvent
+  être incomplets ou indisponibles si la source limite le débit. Aucune synchronisation automatique
+  des notes ou des fiches n'est faite ensuite : l'import est un instantané local.
+- Le What-if et l'assistant ne modifient jamais un cours ni une tâche : toute écriture passe par
+  une action explicite de l'utilisateur.
 
 ## Sécurité
 
@@ -357,6 +430,11 @@ n'a lieu qu'après confirmation explicite. L'interface indique clairement ce qu'
   en redemande un au prochain lancement. Toute personne ayant accès aux fichiers de ton
   ordinateur peut le faire : le mot de passe protège contre l'accès via le navigateur ou
   le réseau, pas contre l'accès au disque (utilise le chiffrement de disque du système).
+- **Catalogues externes** : désactivés par défaut ; aucune requête réseau n'est faite au
+  chargement. Une recherche ne part que sur clic explicite et n'envoie que le texte cherché
+  (plus la clé TMDB si tu l'as configurée). La clé est stockée dans ta base locale et n'est
+  jamais renvoyée en clair par l'API ; `TMDB_API_KEY` est prioritaire si tu préfères ne pas la
+  stocker en base.
 - **Limites** : un seul utilisateur ; pas de HTTPS intégré (si tu ouvres l'application
   au réseau avec `HOST=0.0.0.0`, place-la derrière HTTPS et active `COOKIE_SECURE`) ;
   la validation des entrées est complète sur l'authentification, les EDT/cours, la
@@ -393,11 +471,13 @@ fonctionne normalement.
 
 ## Suite du projet
 
-Ce livrable correspond aux **MVP1 à MVP6**, plus la sauvegarde/restauration, le PWA,
+Ce livrable correspond aux **MVP1 à MVP7**, plus la sauvegarde/restauration, le PWA,
 l'authentification locale et les tâches récurrentes. Les briques du cahier des charges
 (Skills, quêtes, flashcards, assistant local, What-if, mode semaine chargée/vacances) sont
-désormais présentes. Les évolutions suivantes peuvent être ajoutées de manière itérative sans
-casser l'existant : assistant conversationnel plus riche (toujours local ou explicitement
-connecté), application d'un scénario What-if après validation, quêtes personnalisées,
-statistiques de rétention des cartes, édition complète des compétences, et Quick Add
-langage naturel directement dans le bouton flottant.
+désormais présentes, ainsi que les catalogues externes opt-in et les fonctionnalités locales
+supplémentaires de l'assistant. Les évolutions suivantes peuvent être ajoutées de manière
+itérative sans casser l'existant : assistant conversationnel plus riche (toujours local ou
+explicitement connecté), application d'un scénario What-if après validation, quêtes
+personnalisées, statistiques de rétention des cartes, édition complète des compétences,
+synchronisation manuelle des fiches externes déjà importées, et Quick Add langage naturel
+directement dans le bouton flottant.

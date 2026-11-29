@@ -238,6 +238,14 @@ export const books = sqliteTable("books", {
   pages: integer("pages"),
   isbn: text("isbn"),
   description: text("description"),
+  externalSource: text("external_source"),
+  externalId: text("external_id"),
+  externalUrl: text("external_url"),
+  externalRating: real("external_rating"),
+  externalRatingsCount: integer("external_ratings_count"),
+  coverUrl: text("cover_url"),
+  overview: text("overview"),
+  lastSyncedAt: text("last_synced_at"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -280,6 +288,14 @@ export const mediaItems = sqliteTable("media_items", {
   studio: text("studio"), // pour Anime
   actors: text("actors"),
   publicRating: real("public_rating"),
+  externalSource: text("external_source"),
+  externalId: text("external_id"),
+  externalUrl: text("external_url"),
+  externalRating: real("external_rating"),
+  externalRatingsCount: integer("external_ratings_count"),
+  coverUrl: text("cover_url"),
+  overview: text("overview"),
+  lastSyncedAt: text("last_synced_at"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -321,6 +337,15 @@ export const appSettings = sqliteTable("app_settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
   updatedAt: text("updated_at").notNull(),
+});
+
+// ---------- MVP7 : CACHE DES CATALOGUES EXTERNES ----------
+export const externalCache = sqliteTable("external_cache", {
+  cacheKey: text("cache_key").primaryKey(),
+  provider: text("provider").notNull(),
+  payload: text("payload").notNull(),
+  fetchedAt: text("fetched_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
 });
 
 // ---------- MVP6 : COMPÉTENCES ----------

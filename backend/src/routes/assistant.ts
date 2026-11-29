@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { sqlite } from "../db";
-import { ASSISTANT_SUGGESTIONS, assistantAnswer, buildBriefing, parseTaskDraft } from "../services/assistant";
+import { ASSISTANT_CAPABILITIES, ASSISTANT_SUGGESTIONS, assistantAnswer, buildBriefing, parseTaskDraft } from "../services/assistant";
 
 const router = Router();
 
@@ -9,7 +9,11 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 router.get("/briefing", (_req, res) => {
-  res.json({ ...buildBriefing(), suggestions: ASSISTANT_SUGGESTIONS });
+  res.json({ ...buildBriefing(), suggestions: ASSISTANT_SUGGESTIONS, capabilities: ASSISTANT_CAPABILITIES });
+});
+
+router.get("/capabilities", (_req, res) => {
+  res.json({ capabilities: ASSISTANT_CAPABILITIES, suggestions: ASSISTANT_SUGGESTIONS });
 });
 
 router.post("/chat", (req, res) => {

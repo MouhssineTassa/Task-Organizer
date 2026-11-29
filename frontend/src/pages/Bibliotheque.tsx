@@ -9,6 +9,7 @@ import {
 } from "../api/client";
 import type { Book, UserBook } from "../types";
 import { Card, PageHeader, Badge, Button } from "../components/ui";
+import ExternalCatalogSearch from "../components/ExternalCatalogSearch";
 import { Plus, Star, BookOpen } from "lucide-react";
 import { localDateString } from "../lib/date";
 
@@ -239,28 +240,38 @@ export default function Bibliotheque() {
           )}
         </>
       ) : (
-        <div className="grid md:grid-cols-2 gap-3">
-          {catalog.map((b) => (
-            <Card key={b.id} className="flex items-center justify-between">
-              <div>
-                <p className="font-medium text-sm">{b.title}</p>
-                <p className="text-xs text-slate-400">
-                  {b.author} {b.year ? `· ${b.year}` : ""} {b.pages ? `· ${b.pages}p` : ""}
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  await addBookToLibrary(b.id, "ToRead");
-                  loadMine();
-                }}
-              >
-                + Ajouter
-              </Button>
-            </Card>
-          ))}
-          {catalog.length === 0 && <p className="text-sm text-slate-400">Catalogue vide pour le moment.</p>}
-        </div>
+        <>
+          <ExternalCatalogSearch
+            providers={["openlibrary"]}
+            defaultProvider="openlibrary"
+            onImported={() => {
+              loadCatalog();
+              loadMine();
+            }}
+          />
+          <div className="grid md:grid-cols-2 gap-3">
+            {catalog.map((b) => (
+              <Card key={b.id} className="flex items-center justify-between">
+                <div>
+                  <p className="font-medium text-sm">{b.title}</p>
+                  <p className="text-xs text-slate-400">
+                    {b.author} {b.year ? `· ${b.year}` : ""} {b.pages ? `· ${b.pages}p` : ""}
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    await addBookToLibrary(b.id, "ToRead");
+                    loadMine();
+                  }}
+                >
+                  + Ajouter
+                </Button>
+              </Card>
+            ))}
+            {catalog.length === 0 && <p className="text-sm text-slate-400">Catalogue vide pour le moment.</p>}
+          </div>
+        </>
       )}
     </div>
   );

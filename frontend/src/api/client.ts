@@ -678,6 +678,13 @@ export interface AssistantTaskDraft {
   description: string | null;
   understood: string[];
 }
+export interface AssistantCapability {
+  id: string;
+  label: string;
+  example: string;
+  description: string;
+  writes: boolean;
+}
 export interface AssistantBriefing {
   date: string;
   dayLabel: string;
@@ -695,6 +702,7 @@ export interface AssistantBriefing {
   activeMissions: number;
   topTasks: Array<{ id: number; title: string; date: string | null; start_time: string | null; estimated_minutes: number; priority: string }>;
   suggestions?: string[];
+  capabilities?: AssistantCapability[];
 }
 export interface AssistantAnswer {
   intent: string;
@@ -704,6 +712,10 @@ export interface AssistantAnswer {
   suggestions: string[];
 }
 export const getAssistantBriefing = () => api.get<AssistantBriefing>("/assistant/briefing").then((r) => r.data);
+export const getAssistantCapabilities = () =>
+  api
+    .get<{ capabilities: AssistantCapability[]; suggestions: string[] }>("/assistant/capabilities")
+    .then((r) => r.data);
 export const assistantChat = (message: string) =>
   api.post<AssistantAnswer>("/assistant/chat", { message }).then((r) => r.data);
 export const parseTaskText = (text: string) =>
@@ -782,3 +794,71 @@ export const updateRoutine = (id: number, payload: Partial<{
   startDate: string;
   endDate: string | null;
 }>) => api.put<RoutineRule>(`/recurring/rules/${id}`, payload).then((r) => r.data);
+
+// ---------- Catalogues externes (MVP7, opt-in) ----------
+export type CatalogProvider = "tmdb_movie" | "tmdb_tv" | "jikan" | "openlibrary";
+
+export interface CatalogProviderInfo {
+  id: CatalogProvider;
+  label: string;
+  kind: "media" | "book";
+  source: string;
+  attribution: string;
+  requiresKey: boolean;
+  configured: boolean;
+  note: string;
+}
+
+export interface CatalogResult {
+  provider: CatalogProvider;
+  kind: "media" | "book";
+  mediaType?: "Movie" | "Series" | "Anime";
+  externalId: string;
+  title: string;
+  originalTitle: string | null;
+  subtitle: string | null;
+  year: number | null;
+  rating: number | null;
+  ratingScale: 5 | 10 | null;
+  ratingsCount: number | null;
+  coverUrl: string | null;
+  description: string | null;
+  url: string;
+  genres: string | null;
+  language: string | null;
+  durationMinutes: number | null;
+  seasons: number | null;
+  episodes: number | null;
+  pages: number | null;
+  director: string | null;
+  studio: string | null;
+  actors: string | null;
+}
+
+export interface CatalogConfig {
+  tmdbConfigured: boolean;
+  tmdbKeyHint: string | null;
+  tmdbFromEnv: boolean;
+  providers?: CatalogProviderInfo[];
+}
+
+export interface CatalogImportResult {
+  created: boolean;
+  kind: "media" | "book";
+  item: Record<string, unknown>;
+  library: Record<string, unknown> | null;
+}
+
+export const getCatalogProviders = () =>
+  api.get<{ providers: CatalogProviderInfo[] }>("/catalog/providers").then((r) => r.data);
+export const searchExternalCatalog = (provider: CatalogProvider, q: string) =>
+  api
+    .get<{ provider: CatalogProvider; query: string; results: CatalogResult[] }>("/catalog/search", {
+      params: { provider, q },
+    })
+    .then((r) => r.data);
+export const importExternalCatalogItem = (provider: CatalogProvider, externalId: string) =>
+  api.post<CatalogImportResult>("/catalog/import", { provider, externalId }).then((r) => r.data);
+export const getCatalogConfig = () => api.get<CatalogConfig>("/settings/catalog").then((r) => r.data);
+export const updateCatalogConfig = (tmdbApiKey: string | null) =>
+  api.put<CatalogConfig>("/settings/catalog", { tmdbApiKey }).then((r) => r.data);

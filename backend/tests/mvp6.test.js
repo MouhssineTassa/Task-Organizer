@@ -71,7 +71,8 @@ test("migrations : tables MVP6 créées, réglages par défaut, migration idempo
   assert.equal(settings.workload_daily_focus_minutes, "240");
 
   runMigrations(); // ne doit rien casser ni dupliquer
-  assert.equal(sqlite.prepare(`SELECT COUNT(*) c FROM app_settings`).get().c, 4);
+  assert.equal(sqlite.prepare(`SELECT COUNT(*) c FROM app_settings`).get().c, 5);
+  assert.equal(settings.tmdb_api_key, "", "clé TMDB vide par défaut : films/séries externes désactivés");
 });
 
 test("mode de charge : préréglages appliqués et fenêtre personnalisée respectée", () => {

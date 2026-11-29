@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "npm run build && node --test tests/planner.test.js tests/backup.test.js tests/auth.test.js tests/recurring.test.js tests/mvp6.test.js",
+    "test": "npm run build && node --test tests/planner.test.js tests/backup.test.js tests/auth.test.js tests/recurring.test.js tests/mvp6.test.js tests/mvp7.test.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc -p .",
     "start": "node dist/index.js",

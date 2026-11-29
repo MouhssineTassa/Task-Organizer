@@ -1,4 +1,4 @@
-# Architecture — Personal Life OS (MVP1)
+# Architecture - Personal Life OS (MVP1 → MVP7)
 
 ## Vue d'ensemble
 
@@ -310,6 +310,39 @@ Limites assumées : l'assistant est à règles (pas de LLM), le What-if n'appliq
 pas de planning, les quêtes ne sont pas personnalisables, et l'ajout rapide
 flottant reste limité à Inbox / Tâche / Note (le langage naturel passe par
 l'Assistant avec confirmation).
+
+## MVP7 — Catalogues externes et assistant local étendu
+
+- **Service** (`services/externalCatalog.ts`) : quatre fournisseurs —
+  `tmdb_movie`, `tmdb_tv` (clé gratuite requise), `jikan` (MyAnimeList, sans clé)
+  et `openlibrary` (livres, sans clé). Aucune requête au chargement ; la recherche
+  n'est déclenchée que par `GET /catalog/search` après action de l'utilisateur.
+- **Cache** (`external_cache`) : 24 h pour les recherches, 7 jours pour les fiches.
+  Il évite les appels répétés et permet de relire une fiche sans Internet.
+- **Import** (`POST /catalog/import`) : écrit dans `media_items` ou `books`, puis
+  ajoute l'élément à `user_media` / `user_books`. Index unique
+  `(external_source, external_id)` : un même élément ne peut pas être dupliqué.
+  Réponse `created: false` si déjà importé, sans appel réseau.
+- **Notes séparées** : `external_rating` et `external_ratings_count` conservent la
+  note publique de la source (échelle 5 ou 10 selon le fournisseur) ; elles ne sont
+  jamais fusionnées avec `personal_rating`. `public_rating` reste la note saisie
+  manuellement dans le catalogue local.
+- **Clé TMDB** : `TMDB_API_KEY` (environnement) prioritaire, sinon
+  `app_settings.tmdb_api_key`. `GET /settings/catalog` ne renvoie qu'un indice
+  masqué (`••••1234`), jamais la clé.
+- **Assistant** (`services/assistant.ts`) : nouvelles intentions locales —
+  `focus_now` (quoi faire maintenant selon l'heure et le créneau), `tomorrow_plan`,
+  `habits` (séries en jeu), `skills` (pratique sur 7 jours), `quests`, `study`,
+  `media` (bibliothèque locale uniquement), `inbox`. `GET /assistant/capabilities`
+  expose la liste des fonctionnalités ; une seule écrit (`task_draft`, après
+  confirmation).
+- **Tests** : `tests/mvp7.test.js` couvre les migrations, les fournisseurs, la
+  configuration de la clé sans fuite, la validation sans réseau, l'import
+  idempotent (index unique) et les nouvelles intentions de l'assistant.
+
+Limites assumées : les catalogues externes demandent Internet au moment de la
+recherche, les notes publiques sont un instantané (pas de synchronisation
+automatique), et l'assistant reste à règles — il ne génère pas de texte libre.
 
 ## Planning avancé : urgences, repas/sommeil, vue semaine, fuseau horaire
 

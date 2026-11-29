@@ -201,10 +201,36 @@ export default function Assistant() {
           </Card>
 
           <Card>
+            <h2 className="font-semibold text-slate-800 mb-2 text-sm flex items-center gap-2">
+              <Sparkles size={15} className="text-brand-500" /> Fonctionnalités locales
+            </h2>
+            <p className="text-[11px] text-slate-400 mb-2">
+              Tout est calculé depuis ta base. Clique sur un exemple pour l'envoyer.
+            </p>
+            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+              {(briefing?.capabilities ?? []).map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => send(c.example)}
+                  disabled={busy}
+                  title={c.description}
+                  className="w-full text-left rounded-lg border border-slate-100 px-2.5 py-1.5 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <span className="text-xs font-medium text-slate-700">
+                    {c.label}
+                    {c.writes && <span className="ml-1 text-[10px] text-amber-600">(confirmation)</span>}
+                  </span>
+                  <span className="block text-[11px] text-slate-400 truncate">« {c.example} »</span>
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          <Card>
             <h2 className="font-semibold text-slate-800 mb-2 text-sm">Ce que je ne fais pas</h2>
             <ul className="text-xs text-slate-500 space-y-1.5">
               <li>• Aucun appel à un modèle d'IA externe.</li>
-              <li>• Aucune donnée envoyée hors de ton ordinateur.</li>
+              <li>• Aucune donnée envoyée hors de ton ordinateur (les catalogues externes sont une action séparée et explicite).</li>
               <li>• Aucune tâche créée, déplacée ou supprimée sans ta confirmation.</li>
               <li>• Aucun chiffre inventé : tout vient de ta base.</li>
             </ul>

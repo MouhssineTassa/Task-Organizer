@@ -385,6 +385,15 @@ export function runMigrations() {
       updated_at TEXT NOT NULL
     );
 
+    -- ---------- MVP7 : catalogues externes (opt-in, mis en cache) ----------
+    CREATE TABLE IF NOT EXISTS external_cache (
+      cache_key TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      fetched_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL
+    );
+
     -- ---------- MVP6 : réglages, compétences, révisions, quêtes ----------
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
@@ -483,6 +492,31 @@ export function runMigrations() {
   addColumnIfMissing("tasks", "skill_id", "INTEGER");
   addColumnIfMissing("xp_events", "skill_id", "INTEGER");
 
+  // MVP7 : métadonnées et notes provenant d'un catalogue externe (facultatif).
+  for (const column of [
+    "external_source",
+    "external_id",
+    "external_url",
+    "cover_url",
+    "overview",
+    "last_synced_at",
+  ]) {
+    addColumnIfMissing("media_items", column, "TEXT");
+    addColumnIfMissing("books", column, "TEXT");
+  }
+  addColumnIfMissing("media_items", "external_rating", "REAL");
+  addColumnIfMissing("media_items", "external_ratings_count", "INTEGER");
+  addColumnIfMissing("books", "external_rating", "REAL");
+  addColumnIfMissing("books", "external_ratings_count", "INTEGER");
+
+  // Un même élément externe ne peut pas être importé deux fois.
+  sqlite.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_media_external
+      ON media_items(external_source, external_id) WHERE external_id IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_books_external
+      ON books(external_source, external_id) WHERE external_id IS NOT NULL;
+  `);
+
   seedDefaults();
   seedAchievements();
   seedSettings();
@@ -543,6 +577,9 @@ function seedSettings() {
     ["workload_day_start", "07:00"],
     ["workload_day_end", "23:00"],
     ["workload_daily_focus_minutes", "240"],
+    // Clé TMDB facultative : vide = films/séries externes indisponibles,
+    // anime et livres restent accessibles sans clé.
+    ["tmdb_api_key", ""],
   ];
   const insert = sqlite.prepare(`INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)`);
   const now = new Date().toISOString();

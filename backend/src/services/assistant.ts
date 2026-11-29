@@ -4,6 +4,7 @@ import { getFreeSlots, getOccupiedBlocksForDate, proposeFlexiblePlacements, toMi
 import { getWorkloadSettings, WORKLOAD_LABELS } from "./settings";
 import { questsForDate } from "./quests";
 import { getXpByCategory, getTotalXp, levelFromXp } from "./xpEngine";
+import { getAllHabitsWithStreaks } from "./streakEngine";
 
 /**
  * ASSISTANT LOCAL (MVP6)
@@ -263,12 +264,20 @@ const HELP = [
   "",
   "Tu peux me demander :",
   "• « mon plan d'aujourd'hui »",
+  "• « je fais quoi maintenant ? »",
+  "• « mon plan de demain »",
   "• « quelles tâches sont prioritaires ? »",
   "• « quand suis-je libre ? »",
   "• « quelles cartes réviser ? »",
   "• « où en sont mes objectifs ? »",
+  "• « mes habitudes en danger »",
+  "• « où en sont mes compétences ? »",
+  "• « mes quêtes »",
+  "• « quoi lire / regarder ? »",
   "• « bilan de la semaine »",
   "• « ajoute réviser Python demain à 18h pendant 45 min » (je te proposerai un brouillon à confirmer)",
+  "",
+  "Je n'écris jamais sans confirmation : le brouillon de tâche est la seule écriture, et elle est explicite.",
 ].join("\n");
 
 function fmtTask(t: any): string {
@@ -316,6 +325,278 @@ export function assistantAnswer(message: string) {
       data: null,
       draft: null,
       suggestions: ["Quand suis-je libre ?", "Mon plan d'aujourd'hui"],
+    };
+  }
+
+  // ------------------- fonctions locales supplémentaires (MVP7) ----------
+  // Aucune de ces réponses n'écrit en base : ce sont des lectures + règles.
+
+  if (/\b(maintenant|tout de suite|par quoi commencer|je fais quoi|quoi faire)\b/i.test(lower)) {
+    const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const slot = briefing.freeSlots.find(
+      (s) => toMinutes(s.start) <= nowMinutes && nowMinutes < toMinutes(s.end)
+    );
+    const available = slot ? toMinutes(slot.end) - nowMinutes : 0;
+    const pending = rankedTasks(8);
+    const task = slot
+      ? pending.find((t) => (t.estimated_minutes ?? 30) <= available) ?? pending[0]
+      : pending[0];
+    const lines = [
+      `Il est ${pad(now.getHours())}:${pad(now.getMinutes())}.`,
+      slot
+        ? `Tu es dans un créneau libre jusqu'à ${slot.end} (${available} min).`
+        : "Aucun créneau libre en cours n'est identifié : vérifie ton planning.",
+    ];
+    if (task) {
+      const fits = slot && (task.estimated_minutes ?? 30) <= available;
+      lines.push(
+        `Suggestion : « ${task.title} » (${task.estimated_minutes} min, priorité ${task.priority})${
+          fits ? " — il tient dans le créneau." : " — prévois peut-être de le découper."
+        }`
+      );
+    } else {
+      lines.push("Aucune tâche en attente : capture une idée dans l'Inbox ou repose-toi.");
+    }
+    return {
+      intent: "focus_now",
+      reply: lines.join("\n"),
+      data: { slot: slot ?? null, task: task ?? null, availableMinutes: available },
+      draft: null,
+      suggestions: ["Mon plan d'aujourd'hui", "Quand suis-je libre ?"],
+    };
+  }
+
+  if (/\bdemain\b/i.test(lower)) {
+    const tomorrow = addDays(briefing.date, 1);
+    const blocks = getOccupiedBlocksForDate(tomorrow);
+    const tasks = sqlite
+      .prepare(
+        `SELECT * FROM tasks WHERE date = ? AND status = 'Pending'
+         ORDER BY start_time IS NULL, start_time, estimated_minutes DESC`
+      )
+      .all(tomorrow) as any[];
+    const lines = [`Demain (${dayLabel(tomorrow)}) :`];
+    lines.push(
+      blocks.length
+        ? `• ${blocks.length} bloc(s) déjà occupé(s) : ${blocks
+            .slice(0, 6)
+            .map((b) => `${b.startTime} ${b.label}`)
+            .join(" · ")}`
+        : "• Aucun bloc occupé enregistré (cours, événement, routine)."
+    );
+    lines.push(
+      tasks.length
+        ? `• ${tasks.length} tâche(s) prévue(s) :\n${tasks
+            .slice(0, 6)
+            .map((t) => `  – ${t.title}${t.start_time ? ` à ${t.start_time}` : ""} (${t.estimated_minutes} min)`)
+            .join("\n")}`
+        : "• Aucune tâche datée demain."
+    );
+    return {
+      intent: "tomorrow_plan",
+      reply: lines.join("\n"),
+      data: { date: tomorrow, blocks, tasks },
+      draft: null,
+      suggestions: ["Je fais quoi maintenant ?", "Quand suis-je libre ?"],
+    };
+  }
+
+  if (/\b(habitudes?|s[ée]ries?|streaks?)\b/i.test(lower)) {
+    const habits = getAllHabitsWithStreaks().filter((h: any) => h.active);
+    if (!habits.length) {
+      return {
+        intent: "habits",
+        reply: "Aucune habitude active enregistrée. Tu peux en créer dans Habitudes.",
+        data: { habits: [] },
+        draft: null,
+        suggestions: ["Mon plan d'aujourd'hui"],
+      };
+    }
+    const logs = sqlite
+      .prepare(`SELECT habit_id, status FROM habit_logs WHERE date = ?`)
+      .all(briefing.date) as Array<{ habit_id: number; status: string }>;
+    const completed = new Set(logs.filter((l) => l.status === "Completed").map((l) => l.habit_id));
+    const pending = habits.filter((h: any) => !completed.has(h.id));
+    const atRisk = pending.filter((h: any) => (h.streak?.current ?? 0) > 0);
+    const lines = [
+      `${habits.length} habitude(s) active(s), ${completed.size} terminée(s) aujourd'hui.`,
+      atRisk.length
+        ? `Séries en jeu aujourd'hui :\n${atRisk
+            .map((h: any) => `• ${h.title} — ${h.streak.current} jour(s) d'affilée`)
+            .join("\n")}`
+        : "Aucune série active n'est en jeu aujourd'hui.",
+    ];
+    if (pending.length) lines.push(`À faire : ${pending.map((h: any) => h.title).join(", ")}.`);
+    return {
+      intent: "habits",
+      reply: lines.join("\n"),
+      data: { habits, pending, atRisk },
+      draft: null,
+      suggestions: ["Mon plan d'aujourd'hui", "Bilan de la semaine"],
+    };
+  }
+
+  if (/\b(comp[ée]tences?|skills?|pratiques?)\b/i.test(lower)) {
+    const skills = sqlite.prepare(`SELECT * FROM skills WHERE status = 'Active' ORDER BY name`).all() as any[];
+    if (!skills.length) {
+      return {
+        intent: "skills",
+        reply: "Aucune compétence active. Crée-en une dans Compétences pour suivre tes séances de pratique.",
+        data: { skills: [] },
+        draft: null,
+        suggestions: ["Mon plan d'aujourd'hui"],
+      };
+    }
+    const weekStart = addDays(briefing.date, -6);
+    const week = sqlite
+      .prepare(
+        `SELECT skill_id, SUM(minutes) AS minutes, COUNT(*) AS sessions
+         FROM skill_logs WHERE date BETWEEN ? AND ? GROUP BY skill_id`
+      )
+      .all(weekStart, briefing.date) as Array<{ skill_id: number; minutes: number; sessions: number }>;
+    const weekBySkill = new Map(week.map((w) => [w.skill_id, w]));
+    const lines = skills.map((s) => {
+      const w = weekBySkill.get(s.id);
+      const minutes = w?.minutes ?? 0;
+      const target = s.target_minutes ? ` / objectif ${s.target_minutes} min` : "";
+      return `• ${s.name} — ${minutes} min cette semaine (${w?.sessions ?? 0} séance(s))${target}`;
+    });
+    return {
+      intent: "skills",
+      reply: `Compétences actives (7 derniers jours) :\n${lines.join("\n")}`,
+      data: { skills, week },
+      draft: null,
+      suggestions: ["Bilan de la semaine", "Mon plan d'aujourd'hui"],
+    };
+  }
+
+  if (/\b(qu[êe]tes?|quests?)\b/i.test(lower)) {
+    const quests = questsForDate(briefing.date);
+    const daily = quests.filter((q) => q.period === "daily");
+    const weekly = quests.filter((q) => q.period === "weekly");
+    const fmt = (q: any) =>
+      `• ${q.claimable ? "✅" : q.completed ? "🎁" : "⏳"} ${q.title} — ${q.progress}/${q.target} (${q.targetLabel})`;
+    return {
+      intent: "quests",
+      reply: [
+        `Quêtes du jour :\n${daily.map(fmt).join("\n") || "Aucune."}`,
+        `Quêtes de la semaine :\n${weekly.map(fmt).join("\n") || "Aucune."}`,
+        quests.some((q) => q.claimable)
+          ? "Des quêtes sont terminées : réclame-les dans Quêtes pour gagner l'XP."
+          : "Continue : les quêtes se réclament une fois terminées.",
+      ].join("\n\n"),
+      data: { quests },
+      draft: null,
+      suggestions: ["Bilan de la semaine", "Où en sont mes compétences ?"],
+    };
+  }
+
+  if (/([ée]tudes?|[ée]tudier|\bcours\b|\bchapitres?\b|programme de r[ée]vision)/i.test(lower)) {
+    const docs = sqlite
+      .prepare(
+        `SELECT d.*, s.name AS subject_name,
+           (SELECT COUNT(*) FROM tasks t WHERE t.study_document_id = d.id) AS total,
+           (SELECT COUNT(*) FROM tasks t WHERE t.study_document_id = d.id AND t.status = 'Completed') AS done
+         FROM study_documents d LEFT JOIN subjects s ON s.id = d.subject_id
+         ORDER BY d.created_at DESC LIMIT 5`
+      )
+      .all() as any[];
+    const parts: string[] = [];
+    if (briefing.nextExam) {
+      const e = briefing.nextExam;
+      parts.push(
+        `Prochain examen : ${e.title}${e.subject_name ? ` (${e.subject_name})` : ""} le ${e.exam_date}, dans ${e.daysLeft} jour(s).`
+      );
+    }
+    if (docs.length) {
+      parts.push(
+        `Documents d'étude :\n${docs
+          .map((d) => {
+            const total = Number(d.total ?? 0);
+            const done = Number(d.done ?? 0);
+            return `• ${d.title}${d.subject_name ? ` (${d.subject_name})` : ""} — ${done}/${total} tâche(s) terminée(s)`;
+          })
+          .join("\n")}`
+      );
+    } else {
+      parts.push("Aucun document d'étude importé pour le moment.");
+    }
+    return {
+      intent: "study",
+      reply: parts.join("\n\n"),
+      data: { exam: briefing.nextExam, documents: docs },
+      draft: null,
+      suggestions: ["Quelles cartes réviser ?", "Bilan de la semaine"],
+    };
+  }
+
+  if (/\b(films?|s[ée]ries?|animes?|regarder|livres?|lectures?|lire)\b/i.test(lower)) {
+    const books = sqlite
+      .prepare(
+        `SELECT b.title, b.author, ub.status, ub.current_page, b.pages
+         FROM user_books ub JOIN books b ON b.id = ub.book_id
+         WHERE ub.status IN ('ToRead', 'Reading')
+         ORDER BY CASE ub.status WHEN 'Reading' THEN 0 ELSE 1 END, b.title LIMIT 5`
+      )
+      .all() as any[];
+    const media = sqlite
+      .prepare(
+        `SELECT m.title, m.type, um.status, um.current_season, um.current_episode
+         FROM user_media um JOIN media_items m ON m.id = um.media_item_id
+         WHERE um.status IN ('Watchlist', 'Watching')
+         ORDER BY CASE um.status WHEN 'Watching' THEN 0 ELSE 1 END, m.title LIMIT 5`
+      )
+      .all() as any[];
+    const parts: string[] = [];
+    if (books.length) {
+      parts.push(
+        `Lectures :\n${books
+          .map(
+            (b) =>
+              `• ${b.title}${b.author ? ` — ${b.author}` : ""} (${b.status === "Reading" ? "en cours" : "à lire"}${
+                b.pages ? `, ${b.current_page ?? 0}/${b.pages} p.` : ""
+              })`
+          )
+          .join("\n")}`
+      );
+    }
+    if (media.length) {
+      parts.push(
+        `À regarder :\n${media
+          .map(
+            (m) =>
+              `• ${m.title} (${m.type}, ${m.status === "Watching" ? "en cours" : "watchlist"}${
+                m.current_season ? `, S${m.current_season}${m.current_episode ? `E${m.current_episode}` : ""}` : ""
+              })`
+          )
+          .join("\n")}`
+      );
+    }
+    return {
+      intent: "media",
+      reply: parts.length
+        ? `${parts.join("\n\n")}\n\nCes suggestions viennent uniquement de ta bibliothèque locale.`
+        : "Ta bibliothèque est vide : ajoute un livre ou un média, ou cherche dans le catalogue externe depuis Bibliothèque / Média.",
+      data: { books, media },
+      draft: null,
+      suggestions: ["Bilan de la semaine", "Mon plan d'aujourd'hui"],
+    };
+  }
+
+  if (/\b(inbox|capture)\b/i.test(lower)) {
+    const count = (
+      sqlite.prepare(`SELECT COUNT(*) AS c FROM inbox_items WHERE processed = 0`).get() as { c: number }
+    ).c;
+    return {
+      intent: "inbox",
+      reply:
+        count > 0
+          ? `${count} élément(s) non trié(s) dans l'Inbox. Ouvre l'Inbox pour les convertir en tâche, note ou événement — la conversion reste toujours explicite.`
+          : "Ton Inbox est vide. Tu peux y capturer une idée sans la classer tout de suite.",
+      data: { count },
+      draft: null,
+      suggestions: ["Mon plan d'aujourd'hui"],
     };
   }
 
@@ -502,9 +783,142 @@ export function assistantAnswer(message: string) {
 
 export const ASSISTANT_SUGGESTIONS = [
   "Mon plan d'aujourd'hui",
+  "Je fais quoi maintenant ?",
+  "Mon plan de demain",
   "Quelles tâches sont prioritaires ?",
   "Quand suis-je libre ?",
   "Quelles cartes réviser ?",
+  "Mes habitudes en danger",
+  "Où en sont mes compétences ?",
+  "Mes quêtes",
+  "Quoi lire ou regarder ?",
   "Bilan de la semaine",
   "Ajoute réviser Python demain à 18h pendant 45 min",
+];
+
+export interface AssistantCapability {
+  id: string;
+  label: string;
+  example: string;
+  description: string;
+  writes: boolean;
+}
+
+/**
+ * Fonctionnalités locales de l'assistant. `writes: true` uniquement pour la
+ * création de tâche, qui exige une confirmation explicite dans l'interface.
+ */
+export const ASSISTANT_CAPABILITIES: AssistantCapability[] = [
+  {
+    id: "day_plan",
+    label: "Plan du jour",
+    example: "Mon plan d'aujourd'hui",
+    description: "Prochain bloc, cours, tâches, cartes à réviser, quêtes et examen à venir.",
+    writes: false,
+  },
+  {
+    id: "focus_now",
+    label: "Quoi faire maintenant",
+    example: "Je fais quoi maintenant ?",
+    description: "Croise l'heure actuelle, le créneau libre en cours et la priorité des tâches.",
+    writes: false,
+  },
+  {
+    id: "tomorrow_plan",
+    label: "Plan de demain",
+    example: "Mon plan de demain",
+    description: "Blocs occupés et tâches déjà datées pour le lendemain.",
+    writes: false,
+  },
+  {
+    id: "tasks",
+    label: "Priorités",
+    example: "Quelles tâches sont prioritaires ?",
+    description: "Tâches en attente classées par date, priorité et échéance, avec les retards.",
+    writes: false,
+  },
+  {
+    id: "free_slots",
+    label: "Créneaux libres",
+    example: "Quand suis-je libre ?",
+    description: "Créneaux libres du jour et placements proposés pour les tâches flexibles.",
+    writes: false,
+  },
+  {
+    id: "flashcards",
+    label: "Révisions",
+    example: "Quelles cartes réviser ?",
+    description: "Cartes dont la date de révision est atteinte, par paquet.",
+    writes: false,
+  },
+  {
+    id: "habits",
+    label: "Habitudes et séries",
+    example: "Mes habitudes en danger",
+    description: "Habitudes actives, séries en jeu aujourd'hui et habitudes restantes.",
+    writes: false,
+  },
+  {
+    id: "skills",
+    label: "Compétences",
+    example: "Où en sont mes compétences ?",
+    description: "Minutes et séances de pratique des 7 derniers jours, par compétence.",
+    writes: false,
+  },
+  {
+    id: "quests",
+    label: "Quêtes",
+    example: "Mes quêtes",
+    description: "Progression des quêtes quotidiennes et hebdomadaires, éléments à réclamer.",
+    writes: false,
+  },
+  {
+    id: "study",
+    label: "Études",
+    example: "Où en sont mes études ?",
+    description: "Prochain examen et avancement des tâches liées aux documents importés.",
+    writes: false,
+  },
+  {
+    id: "goals",
+    label: "Objectifs et missions",
+    example: "Où en sont mes objectifs ?",
+    description: "Avancement des objectifs et missions actifs, XP des missions.",
+    writes: false,
+  },
+  {
+    id: "progression",
+    label: "XP et niveau",
+    example: "Où en est ma progression ?",
+    description: "Niveau, XP total et répartition par catégorie.",
+    writes: false,
+  },
+  {
+    id: "weekly_review",
+    label: "Bilan de la semaine",
+    example: "Bilan de la semaine",
+    description: "Tâches et routines terminées, révisions, XP et quêtes hebdomadaires.",
+    writes: false,
+  },
+  {
+    id: "media",
+    label: "Lectures et médias",
+    example: "Quoi lire ou regarder ?",
+    description: "Suggestions issues uniquement de ta bibliothèque locale (statuts et progression).",
+    writes: false,
+  },
+  {
+    id: "inbox",
+    label: "Inbox",
+    example: "Qu'est-ce qui reste dans l'inbox ?",
+    description: "Nombre d'éléments non triés, sans conversion automatique.",
+    writes: false,
+  },
+  {
+    id: "task_draft",
+    label: "Brouillon de tâche",
+    example: "Ajoute réviser Python demain à 18h pendant 45 min",
+    description: "Analyse une phrase en français et prépare un brouillon. Rien n'est enregistré avant confirmation.",
+    writes: true,
+  },
 ];

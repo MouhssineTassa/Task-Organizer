@@ -9,6 +9,7 @@ import {
 } from "../api/client";
 import type { MediaItem, UserMedia } from "../types";
 import { Card, PageHeader, Badge, Button } from "../components/ui";
+import ExternalCatalogSearch from "../components/ExternalCatalogSearch";
 import { Plus, Star } from "lucide-react";
 
 const TYPES: Array<"Movie" | "Series" | "Anime"> = ["Movie", "Series", "Anime"];
@@ -170,8 +171,9 @@ export default function Media() {
       {tab === "foryou" ? (
         <div>
           <p className="text-xs text-slate-400 mb-3">
-            Source : {recsSource || "catalogue local uniquement"} — aucune base externe n'est connectée. Les suggestions
-            croisent la popularité saisie et les genres des éléments que tu as bien notés (4 ou 5 étoiles).
+            Source : {recsSource || "catalogue local uniquement"} — les suggestions « Pour toi » restent calculées
+            localement à partir de ton catalogue et de tes notes. Le catalogue externe (optionnel) sert uniquement à
+            importer des fiches et leurs notes publiques.
           </p>
           <div className="grid md:grid-cols-2 gap-3">
             {recs.map((m) => (
@@ -276,28 +278,38 @@ export default function Media() {
           )}
         </>
       ) : (
-        <div className="grid md:grid-cols-2 gap-3">
-          {catalog.map((m) => (
-            <Card key={m.id} className="flex items-center justify-between">
-              <div>
-                <p className="font-medium text-sm">{m.title}</p>
-                <p className="text-xs text-slate-400">
-                  {m.year} {m.genres ? `· ${m.genres}` : ""}
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  await addMediaToLibrary(m.id, "Watchlist");
-                  loadMine();
-                }}
-              >
-                + Ajouter
-              </Button>
-            </Card>
-          ))}
-          {catalog.length === 0 && <p className="text-sm text-slate-400">Catalogue vide pour le moment.</p>}
-        </div>
+        <>
+          <ExternalCatalogSearch
+            providers={["tmdb_movie", "tmdb_tv", "jikan"]}
+            defaultProvider={type === "Movie" ? "tmdb_movie" : type === "Series" ? "tmdb_tv" : "jikan"}
+            onImported={() => {
+              loadCatalog();
+              loadMine();
+            }}
+          />
+          <div className="grid md:grid-cols-2 gap-3">
+            {catalog.map((m) => (
+              <Card key={m.id} className="flex items-center justify-between">
+                <div>
+                  <p className="font-medium text-sm">{m.title}</p>
+                  <p className="text-xs text-slate-400">
+                    {m.year} {m.genres ? `· ${m.genres}` : ""}
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    await addMediaToLibrary(m.id, "Watchlist");
+                    loadMine();
+                  }}
+                >
+                  + Ajouter
+                </Button>
+              </Card>
+            ))}
+            {catalog.length === 0 && <p className="text-sm text-slate-400">Catalogue vide pour le moment.</p>}
+          </div>
+        </>
       )}
     </div>
   );

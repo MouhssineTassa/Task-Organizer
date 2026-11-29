@@ -6,10 +6,12 @@ import {
   logoutAllRequest,
   getWorkloadSettings,
   updateWorkloadSettings,
+  getCatalogConfig,
+  updateCatalogConfig,
 } from "../api/client";
-import type { RestoreSummary, WorkloadSettings } from "../api/client";
+import type { CatalogConfig, RestoreSummary, WorkloadSettings } from "../api/client";
 import { Card, PageHeader, Button } from "../components/ui";
-import { Download, Upload, ShieldAlert, Smartphone, KeyRound, Gauge } from "lucide-react";
+import { Download, Upload, ShieldAlert, Smartphone, KeyRound, Gauge, Database } from "lucide-react";
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -33,6 +35,37 @@ export default function Parametres() {
   const [workloadMsg, setWorkloadMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [workloadBusy, setWorkloadBusy] = useState(false);
   const [draft, setDraft] = useState<{ dayStart: string; dayEnd: string; dailyFocusLimitMinutes: number } | null>(null);
+  const [catalog, setCatalog] = useState<CatalogConfig | null>(null);
+  const [tmdbKey, setTmdbKey] = useState("");
+  const [catalogBusy, setCatalogBusy] = useState(false);
+  const [catalogMsg, setCatalogMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    getCatalogConfig()
+      .then(setCatalog)
+      .catch(() => setCatalogMsg({ ok: false, text: "Impossible de lire la configuration des catalogues." }));
+  }, []);
+
+  const saveCatalogKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCatalogBusy(true);
+    setCatalogMsg(null);
+    try {
+      const updated = await updateCatalogConfig(tmdbKey.trim() ? tmdbKey.trim() : null);
+      setCatalog(updated);
+      setTmdbKey("");
+      setCatalogMsg({
+        ok: true,
+        text: updated.tmdbConfigured
+          ? "Clé TMDB enregistrée localement. Films et séries peuvent être recherchés."
+          : "Clé TMDB supprimée. Les recherches TMDB sont désactivées ; anime et livres restent disponibles.",
+      });
+    } catch (err: any) {
+      setCatalogMsg({ ok: false, text: err?.response?.data?.error ?? "Impossible d'enregistrer la clé." });
+    } finally {
+      setCatalogBusy(false);
+    }
+  };
 
   useEffect(() => {
     getWorkloadSettings()
@@ -295,6 +328,65 @@ export default function Parametres() {
           {workloadMsg && (
             <p role="status" className={`text-sm mt-2 ${workloadMsg.ok ? "text-emerald-700" : "text-red-600"}`}>
               {workloadMsg.text}
+            </p>
+          )}
+        </Card>
+
+        <Card className="md:col-span-2">
+          <h2 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+            <Database size={17} /> Catalogues externes (optionnel)
+          </h2>
+          <p className="text-xs text-slate-400 mb-3">
+            Anime (Jikan / MyAnimeList) et livres (Open Library) fonctionnent sans clé. Films et séries passent par TMDB,
+            qui demande une clé API gratuite. Les recherches ne partent que lorsque tu cliques sur « Chercher » ; les
+            résultats sont mis en cache localement et les notes affichées sont celles de la source, jamais mélangées avec
+            tes notes personnelles.
+          </p>
+          <form onSubmit={saveCatalogKey} className="flex flex-wrap gap-2 items-end">
+            <label className="text-xs text-slate-500 flex-1 min-w-64">
+              Clé API TMDB
+              <input
+                type="password"
+                autoComplete="off"
+                className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+                placeholder={catalog?.tmdbConfigured ? `Clé enregistrée (${catalog.tmdbKeyHint ?? "••••"})` : "Colle ta clé TMDB ici"}
+                value={tmdbKey}
+                onChange={(e) => setTmdbKey(e.target.value)}
+                disabled={catalogBusy || catalog?.tmdbFromEnv}
+              />
+            </label>
+            <Button type="submit" disabled={catalogBusy || catalog?.tmdbFromEnv}>
+              {catalog?.tmdbConfigured ? "Remplacer la clé" : "Enregistrer la clé"}
+            </Button>
+            {catalog?.tmdbConfigured && !catalog.tmdbFromEnv && (
+              <Button
+                variant="secondary"
+                disabled={catalogBusy}
+                onClick={async () => {
+                  setCatalogBusy(true);
+                  setCatalogMsg(null);
+                  try {
+                    setCatalog(await updateCatalogConfig(null));
+                    setCatalogMsg({ ok: true, text: "Clé TMDB supprimée." });
+                  } catch (err: any) {
+                    setCatalogMsg({ ok: false, text: err?.response?.data?.error ?? "Suppression impossible." });
+                  } finally {
+                    setCatalogBusy(false);
+                  }
+                }}
+              >
+                Supprimer
+              </Button>
+            )}
+          </form>
+          <p className="text-[11px] text-slate-400 mt-2">
+            {catalog?.tmdbFromEnv
+              ? "La clé vient de la variable d'environnement TMDB_API_KEY : elle ne peut pas être modifiée ici."
+              : "La clé est stockée dans ta base locale. Elle n'est jamais renvoyée en clair par l'API."}
+          </p>
+          {catalogMsg && (
+            <p role="status" className={`text-sm mt-2 ${catalogMsg.ok ? "text-emerald-700" : "text-red-600"}`}>
+              {catalogMsg.text}
             </p>
           )}
         </Card>

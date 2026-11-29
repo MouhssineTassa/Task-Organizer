@@ -41,8 +41,7 @@ export function getSetting(key: string, fallback: string): string {
   return row?.value ?? fallback;
 }
 
-function setSetting(key: string, value: string): void {
-  sqlite
+function setSetting(key: string, value: string): void {  sqlite
     .prepare(
       `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
@@ -105,4 +104,30 @@ export function describeWorkload(settings = getWorkloadSettings()) {
     label: WORKLOAD_LABELS[settings.mode],
     presets: PRESETS,
   };
+}
+
+// ------------------------------------------------- catalogues externes (MVP7)
+
+/**
+ * La clé TMDB est facultative et stockée localement. La variable
+ * d'environnement `TMDB_API_KEY` est prioritaire (utile pour ne pas la mettre
+ * en base). Elle n'est jamais renvoyée en clair par l'API.
+ */
+export function getTmdbApiKey(): string {
+  const fromEnv = (process.env.TMDB_API_KEY ?? "").trim();
+  if (fromEnv) return fromEnv;
+  return getSetting("tmdb_api_key", "").trim();
+}
+
+export function getCatalogConfig() {
+  const key = getTmdbApiKey();
+  return {
+    tmdbConfigured: key.length > 0,
+    tmdbKeyHint: key.length >= 4 ? `••••${key.slice(-4)}` : key.length > 0 ? "••••" : null,
+    tmdbFromEnv: Boolean((process.env.TMDB_API_KEY ?? "").trim()),
+  };
+}
+
+export function setTmdbApiKey(value: string | null): void {
+  setSetting("tmdb_api_key", (value ?? "").trim());
 }
